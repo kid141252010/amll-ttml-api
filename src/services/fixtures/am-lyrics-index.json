@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "layout": "artist-title-id",
+  "entries": [
+    {
+      "appleMusicId": 9007199254740991,
+      "alternateIds": [9007199254740990, 74877644],
+      "artist": "八神纯子",
+      "title": "みずいろの雨",
+      "album": "Sugao No Watashi",
+      "path": "am-lyrics/八神纯子 - みずいろの雨 - 9007199254740991.ttml",
+      "enabled": true,
+      "sizeBytes": 29447,
+      "sha256": "94d192e79383b99dff05163806d5c3417142345aa87442dd2bea271f58508ecf"
+    },
+    {
+      "appleMusicId": 1445840922,
+      "artist": "OneRepublic",
+      "title": "Good Life",
+      "path": "am-lyrics/OneRepublic - Good Life - 1445840922.ttml",
+      "enabled": false,
+      "sizeBytes": 29883,
+      "sha256": "1f8afcbbc73ea5524083d9bdb108c95fd67873feea9dbed96ace360afdebeb9e"
+    }
+  ]
+}

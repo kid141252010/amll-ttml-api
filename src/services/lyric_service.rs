@@ -275,9 +275,7 @@ pub async fn get_lyric<R: LyricStore>(
     let latest_song_cloned = candidates[0].clone();
     drop(db);
 
-    let ttml_text = store
-        .fetch_lyric_ttml(latest_song_cloned.filename.as_str())
-        .await?;
+    let ttml_text = store.fetch_entry_ttml(&latest_song_cloned).await?;
 
     Ok((latest_song_cloned, ttml_text))
 }
@@ -299,7 +297,7 @@ pub async fn lrclib_search<R: LyricStore>(
 
     let items = futures::stream::iter(paginated.items)
         .map(|entry| async move {
-            let formatted = match store.fetch_parsed_lyric(entry.filename.as_str()).await {
+            let formatted = match store.fetch_parsed_entry(&entry).await {
                 Ok(f) => Some(f),
                 Err(e) => {
                     tracing::warn!(
@@ -337,9 +335,7 @@ pub async fn lrclib_get_by_fields<R: LyricStore>(
     let latest_song_cloned = best_hit.entry.clone();
     drop(db);
 
-    let formatted = store
-        .fetch_parsed_lyric(latest_song_cloned.filename.as_str())
-        .await?;
+    let formatted = store.fetch_parsed_entry(&latest_song_cloned).await?;
     Ok((latest_song_cloned, formatted))
 }
 
@@ -353,9 +349,7 @@ pub async fn lrclib_get_by_id<R: LyricStore>(
     let song_cloned = db.entries[idx].clone();
     drop(db);
 
-    let formatted = store
-        .fetch_parsed_lyric(song_cloned.filename.as_str())
-        .await?;
+    let formatted = store.fetch_parsed_entry(&song_cloned).await?;
     Ok((song_cloned, formatted))
 }
 

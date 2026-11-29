@@ -20,10 +20,9 @@ impl PreparedQuery {
             .global_keyword
             .as_deref()
             .map(|s| normalize_name_for_comparison(&convert_tw2s(s)));
-        let global_tokens = global_keyword
-            .as_ref()
-            .map(|q| q.split_whitespace().map(ToString::to_string).collect())
-            .unwrap_or_default();
+        let global_tokens = global_keyword.as_ref().map_or_else(Vec::new, |q| {
+            q.split_whitespace().map(ToString::to_string).collect()
+        });
 
         Self {
             global_keyword,

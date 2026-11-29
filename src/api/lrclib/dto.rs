@@ -29,8 +29,7 @@ pub fn map_to_lrclib_item(
     let track_name = entry
         .track_names
         .first()
-        .map(ToString::to_string)
-        .unwrap_or_default();
+        .map_or_else(String::new, ToString::to_string);
 
     let (plain_lyrics, synced_lyrics, duration) = formatted.map_or((None, None, 0.0), |f| {
         (f.plain_lyrics.clone(), f.synced_lyrics.clone(), f.duration)
@@ -43,13 +42,11 @@ pub fn map_to_lrclib_item(
         artist_name: entry
             .artist_names
             .first()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
+            .map_or_else(String::new, ToString::to_string),
         album_name: entry
             .album_names
             .first()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
+            .map_or_else(String::new, ToString::to_string),
         duration,
         instrumental: false,
         plain_lyrics,

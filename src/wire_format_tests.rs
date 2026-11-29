@@ -539,7 +539,7 @@ async fn lyrics_search_source_public_excludes_private_lyric_hits() {
         search_sources(&app, "/v1/lyrics/search?lyricText=needle&source=public").await;
     assert_eq!(total, CROWD_PUBLIC as u64);
     assert_eq!(sources.len(), 50);
-    assert!(sources.iter().all(|s| s == "public"));
+    assert!(sources.iter().all(|s| s == "amll-db"));
     assert!(has_more);
 
     // 最后一页可达且只剩余数
@@ -563,7 +563,7 @@ async fn lyrics_search_source_all_reports_true_total_with_private_first() {
         let (sources, total, has_more) = search_sources(&app, uri).await;
         assert_eq!(total, (CROWD_PUBLIC + MINE_PRIVATE) as u64, "{uri}");
         assert_eq!(sources[..MINE_PRIVATE], ["private"; MINE_PRIVATE], "{uri}");
-        assert!(sources[MINE_PRIVATE..].iter().all(|s| s == "public"));
+        assert!(sources[MINE_PRIVATE..].iter().all(|s| s == "amll-db"));
         assert!(has_more);
     }
 }

@@ -176,6 +176,52 @@ fn find_by_filename_not_found() {
 }
 
 #[test]
+fn find_by_filename_checks_each_external_source_namespace() {
+    for source in [LyricSource::TtmlHub, LyricSource::AmLyrics] {
+        let mut external = make_song("external.ttml", 1, &["Song"], &[], &[], &[], &[], &[]);
+        external.source = source;
+        external.id = LyricId::from_source_filename(source, "external.ttml");
+        let db = LyricIndexDB::from_entries(vec![external]);
+        assert_eq!(
+            db.find_by_ids(&IdQuery {
+                filename: Some("external.ttml".into()),
+                ..Default::default()
+            }),
+            [0],
+            "filename lookup must include {source:?}"
+        );
+    }
+}
+
+#[test]
+fn same_filename_returns_external_candidates_before_amll_and_preserves_private_precedence() {
+    let entries = [
+        LyricSource::AmllDb,
+        LyricSource::AmLyrics,
+        LyricSource::TtmlHub,
+        LyricSource::Private,
+    ]
+    .into_iter()
+    .map(|source| {
+        let mut entry = make_song("same.ttml", 1, &["Song"], &[], &[], &[], &[], &[]);
+        entry.source = source;
+        if source != LyricSource::AmllDb {
+            entry.id = LyricId::from_source_filename(source, "same.ttml");
+        }
+        entry
+    })
+    .collect::<Vec<_>>();
+    let query = IdQuery {
+        filename: Some("same.ttml".into()),
+        ..Default::default()
+    };
+    let db = LyricIndexDB::from_entries(entries.clone());
+    assert_eq!(db.find_by_ids(&query), [3]);
+    let db = LyricIndexDB::from_entries(entries.into_iter().take(3).collect());
+    assert_eq!(db.find_by_ids(&query), [2, 1, 0]);
+}
+
+#[test]
 fn find_by_filename_ignores_other_ids() {
     let db = LyricIndexDB::from_entries(vec![
         make_song(
@@ -464,7 +510,7 @@ fn search_by_fields_filters_source() {
         &["111"],
         &[],
     );
-    public.source = LyricSource::Public;
+    public.source = LyricSource::AmllDb;
     let mut private = make_song(
         "private.ttml",
         200,
@@ -486,7 +532,7 @@ fn search_by_fields_filters_source() {
     ] {
         for (source, filenames) in [
             (Some(LyricSource::Private), vec!["private.ttml"]),
-            (Some(LyricSource::Public), vec!["public.ttml"]),
+            (Some(LyricSource::AmllDb), vec!["public.ttml"]),
             (None, vec!["private.ttml", "public.ttml"]),
         ] {
             let query = SearchQuery {
@@ -1060,7 +1106,7 @@ fn search_by_fields_filters_by_source() {
         ["priv.ttml"]
     );
     assert_eq!(
-        searched_names(&db, &query(Some(LyricSource::Public))),
+        searched_names(&db, &query(Some(LyricSource::AmllDb))),
         ["pub.ttml"]
     );
     assert_eq!(searched_names(&db, &query(None)), ["priv.ttml", "pub.ttml"]);
@@ -1081,7 +1127,7 @@ fn search_by_fields_author_branch_filters_by_source() {
         ["priv.ttml"]
     );
     assert_eq!(
-        searched_names(&db, &query(Some(LyricSource::Public))),
+        searched_names(&db, &query(Some(LyricSource::AmllDb))),
         ["pub.ttml"]
     );
     assert_eq!(searched_names(&db, &query(None)), ["priv.ttml", "pub.ttml"]);

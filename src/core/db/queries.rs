@@ -53,6 +53,18 @@ pub async fn find_raw_ttml(conn: &DatabaseConnection, filename: &str) -> Option<
     (!ttml.is_empty()).then_some(ttml)
 }
 
+/// 按行 ID 读取原文，保证不同来源的同名文件相互隔离。
+pub async fn find_raw_ttml_by_id(conn: &DatabaseConnection, id: LyricId) -> Option<String> {
+    let ttml = entity::Entity::find_by_id(id.get().cast_signed())
+        .select_only()
+        .column(entity::Column::RawTtml)
+        .into_tuple::<String>()
+        .one(conn)
+        .await
+        .ok()??;
+    (!ttml.is_empty()).then_some(ttml)
+}
+
 /// 读取全部条目的元数据，用于重建内存索引
 ///
 /// 只投影元数据列，`raw_ttml`、`lyric_text`、`bg_vocal_text` 不进行重建，避免短时大量内存开销

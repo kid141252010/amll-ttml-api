@@ -51,4 +51,23 @@ fn test_from_private_filename_deterministic() {
     assert_eq!(id1, id2);
     assert_ne!(id1, public_id);
     assert!(id1.get() <= LyricId::MAX);
+    assert_eq!(id1, LyricId::from_filename("private:test.ttml"));
+}
+
+#[test]
+fn source_namespaces_preserve_private_ids_and_separate_external_sources() {
+    let filename = "test.ttml";
+    let private = LyricId::from_source_filename(LyricSource::Private, filename);
+    let hub = LyricId::from_source_filename(LyricSource::TtmlHub, filename);
+    let am = LyricId::from_source_filename(LyricSource::AmLyrics, filename);
+
+    assert_eq!(private, LyricId::from_private_filename(filename));
+    assert_eq!(private, LyricId::from_filename("private:test.ttml"));
+    assert_eq!(hub, LyricId::from_filename("ttml-hub:test.ttml"));
+    assert_eq!(am, LyricId::from_filename("am-lyrics:test.ttml"));
+    assert_ne!(hub, am);
+    assert_ne!(hub, private);
+    assert_ne!(am, private);
+    assert_ne!(hub, LyricId::from_filename(filename));
+    assert_ne!(am, LyricId::from_filename(filename));
 }

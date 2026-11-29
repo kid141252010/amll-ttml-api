@@ -20,7 +20,7 @@ fn seed_row(
     entity::ActiveModel {
         id: Set(LyricId::from_filename(filename).get().cast_signed()),
         filename: Set(filename.to_string()),
-        source: Set("public".to_string()),
+        source: Set("amll-db".to_string()),
         timestamp: Set(0),
         track_names: Set(empty.clone()),
         artist_names: Set(empty.clone()),
@@ -130,8 +130,8 @@ async fn fts_keyword_with_quotes_does_not_error() {
 async fn filter_conn() -> DatabaseConnection {
     let conn = init_db("sqlite::memory:").await.expect("init db");
     for (filename, source, author_id, author_username) in [
-        ("pub_a.ttml", "public", "a1", "alice"),
-        ("pub_b.ttml", "public", "a2", "bob"),
+        ("pub_a.ttml", "amll-db", "a1", "alice"),
+        ("pub_b.ttml", "amll-db", "a2", "bob"),
         ("priv_a.ttml", "private", "a1", "bob"),
     ] {
         let mut row = seed_row(filename, "shared needle line", "", "<tt/>");
@@ -178,7 +178,7 @@ async fn fts_pushes_source_and_author_filters_into_sql() {
         ),
         (
             FtsFilter {
-                source: Some(LyricSource::Public),
+                source: Some(LyricSource::AmllDb),
                 ..no_filter()
             },
             vec![pub_a, pub_b],
@@ -208,7 +208,7 @@ async fn fts_pushes_source_and_author_filters_into_sql() {
         ),
         (
             FtsFilter {
-                source: Some(LyricSource::Public),
+                source: Some(LyricSource::AmllDb),
                 author_id: Some("a1".to_string()),
                 ..no_filter()
             },

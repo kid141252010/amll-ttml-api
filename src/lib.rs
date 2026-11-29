@@ -68,6 +68,14 @@ pub fn create_app(state: AppState) -> Router {
             post(api::webhook::handler::handle_webhook_sync),
         )
         .route(
+            "/webhook/sync-external",
+            post(api::webhook::external::handle_sync_external),
+        )
+        .route(
+            "/admin/sync-external",
+            post(api::admin::sync_external::handle_sync_external),
+        )
+        .route(
             "/admin/analytics/files",
             get(api::admin::handler::handle_list_files),
         )

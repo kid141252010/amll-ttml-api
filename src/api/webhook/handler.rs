@@ -107,14 +107,14 @@ pub async fn handle_webhook_sync(
 /// nginx 侧配了 `ssl_early_data on` 与 `proxy_set_header Early-Data $ssl_early_data;`。
 /// 变量为空时 nginx 会省略该头，所以只有走了早期数据的请求才带 `Early-Data: 1`。
 /// 读接口重放无害，不做拦截
-fn is_early_data(headers: &HeaderMap) -> bool {
+pub(super) fn is_early_data(headers: &HeaderMap) -> bool {
     headers
         .get("Early-Data")
         .and_then(|value| value.to_str().ok())
         .is_some_and(|value| value.trim() == "1")
 }
 
-fn verify_webhook_auth(headers: &HeaderMap, body: &[u8], secret: &str) -> bool {
+pub(super) fn verify_webhook_auth(headers: &HeaderMap, body: &[u8], secret: &str) -> bool {
     // Bearer Token
     if bearer_token(headers).is_some_and(|token| token_matches(token, secret)) {
         return true;

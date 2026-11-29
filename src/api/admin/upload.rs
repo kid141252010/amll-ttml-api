@@ -21,10 +21,10 @@ use axum::{
     },
 };
 use sea_orm::{
+    ColumnTrait,
     DatabaseConnection,
-    DbErr,
     EntityTrait,
-    SqlErr,
+    QueryFilter,
 };
 use serde::Serialize;
 use tracing::error;
@@ -316,6 +316,23 @@ async fn upsert_private_lyric(
     model.timestamp = now_millis();
     model.id = LyricId::from_private_filename(filename).get().cast_signed();
 
+    // 外部来源允许跨库同名，因此表只约束 (source, filename)；上传仍保留原有的
+    // 同名公库文件拒绝规则，避免移除列级 UNIQUE 后改变管理接口行为。
+    let conflict = entity::Entity::find()
+        .filter(entity::Column::Filename.eq(filename))
+        .filter(entity::Column::Source.ne("private"))
+        .one(conn)
+        .await
+        .map_err(|e| {
+            error!("private lyric filename lookup failed: {e:?}");
+            AppError::InternalServerError("Failed to save lyric.".to_string())
+        })?;
+    if conflict.is_some() {
+        return Err(AppError::BadRequest(
+            "Filename already exists in the public library.".to_string(),
+        ));
+    }
+
     let active: entity::ActiveModel = model.into();
     entity::Entity::insert(active)
         .on_conflict(
@@ -348,33 +365,14 @@ async fn upsert_private_lyric(
         .exec(conn)
         .await
         .map_err(|e| {
-            if is_public_filename_conflict(&e) {
-                AppError::BadRequest("Filename already exists in the public library.".to_string())
-            } else {
-                error!("private lyric upsert failed: {e:?}");
-                AppError::InternalServerError("Failed to save lyric.".to_string())
-            }
+            error!("private lyric upsert failed: {e:?}");
+            AppError::InternalServerError("Failed to save lyric.".to_string())
         })?;
 
     Ok(SavedLyric {
         id: LyricId::from_private_filename(filename),
         music_name,
     })
-}
-
-/// upsert 失败是否因为公库已有同名文件
-///
-/// 私库行自身的冲突键是 `(source, filename)`，已由 `ON CONFLICT` 转成更新；
-/// 能漏到这里的唯一约束只有 `lyrics.filename` 列级 `UNIQUE`（与公库同名）与主键。
-/// SQLite 不报约束名，只能从结构化的 [`SqlErr::UniqueConstraintViolation`] 里取出
-/// 驱动消息，再按 SQLite 固定的 `UNIQUE constraint failed: <表>.<列>` 格式认列名，
-/// 把主键冲突等其他情况留给 500
-fn is_public_filename_conflict(err: &DbErr) -> bool {
-    matches!(
-        err.sql_err(),
-        Some(SqlErr::UniqueConstraintViolation(msg))
-            if msg == "UNIQUE constraint failed: lyrics.filename"
-    )
 }
 
 fn validate_filename(raw: &str) -> Result<String, AppError> {

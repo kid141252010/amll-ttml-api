@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "revision": "fixture-revision",
+  "songs": [
+    {
+      "id": "29342efe915ae20f",
+      "title": "年少有为",
+      "artists": ["李荣浩"],
+      "album": "耳朵",
+      "albums": ["耳朵", "年少有为 - Single"],
+      "sourceIds": {
+        "appleMusicId": ["1411387590", "1438536444"],
+        "qqMusicId": ["004DXFlC0nsTCZ"],
+        "ncmMusicId": ["1293886117"]
+      },
+      "path": "lyrics/29/29342efe915ae20f.ttml",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "legacy-string",
+      "title": "Legacy IDs",
+      "artists": ["Artist"],
+      "sourceIds": {
+        "appleMusicId": "1234567890",
+        "qqMusicId": "001abc",
+        "ncmMusicId": "1002"
+      },
+      "path": "lyrics/le/legacy-string.ttml",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "id": "no-apple",
+      "title": "No Apple ID",
+      "artists": [],
+      "sourceIds": { "qqMusicId": ["qq-only"] },
+      "path": "lyrics/no/no-apple.ttml",
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ]
+}

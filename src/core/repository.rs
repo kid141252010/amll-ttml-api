@@ -17,6 +17,7 @@ use crate::core::{
     models::{
         IdQuery,
         LyricIndexDB,
+        LyricSource,
         SearchQuery,
         SongEntry,
     },
@@ -34,17 +35,13 @@ impl LyricIndexDB {
     /// 匹配优先级：
     /// 1. `id`：53 位 ID。如果传入了 `id`，将进行 O(1) 查找并直接返回，忽略其他所有参数。
     /// 2. `filename`：如果传入了 `filename`（且未传入 `id`），先用私库命名空间 ID
-    ///    精确匹配，命中直接返回； 否则用公库命名空间 ID 精确匹配，忽略其他平台 ID。
+    ///    精确匹配，命中直接返回；否则查找两个外部库与公库，忽略其他平台 ID。
     /// 3. 各个平台 ID：如果既未传入 `id` 也未传入 `filename`，则用 AND 交集严格匹配所有传入的平台
     ///    ID（如 `ncm_music_ids`、`spotify_ids`）。只有某个歌词同时具有传入的所有平台 ID
     ///    时，才返回。
     pub fn find_by_ids(&self, query: &IdQuery) -> Vec<usize> {
         if let Some(id) = query.id {
-            return self
-                .id_idx
-                .get(&id)
-                .map(|&idx| vec![idx])
-                .unwrap_or_default();
+            return self.id_idx.get(&id).map_or_else(Vec::new, |&idx| vec![idx]);
         }
 
         if let Some(ref filename) = query.filename {
@@ -55,14 +52,24 @@ impl LyricIndexDB {
             {
                 return vec![idx];
             }
-            let derived_id = LyricId::from_filename(filename);
-            return self
-                .id_idx
-                .get(&derived_id)
-                .copied()
-                .filter(|&idx| self.entries[idx].filename.as_str() == filename.as_str())
-                .map(|idx| vec![idx])
-                .unwrap_or_default();
+            return [
+                LyricSource::TtmlHub,
+                LyricSource::AmLyrics,
+                LyricSource::AmllDb,
+            ]
+            .into_iter()
+            .filter_map(|source| {
+                let id = if source == LyricSource::AmllDb {
+                    LyricId::from_filename(filename)
+                } else {
+                    LyricId::from_source_filename(source, filename)
+                };
+                self.id_idx.get(&id).copied().filter(|&idx| {
+                    let entry = &self.entries[idx];
+                    entry.filename.as_str() == filename.as_str() && entry.source == source
+                })
+            })
+            .collect();
         }
 
         let mut candidates: Option<Vec<usize>> = None;
@@ -108,15 +115,13 @@ impl LyricIndexDB {
         let by_author_id: Option<HashSet<usize>> = prepared.author_id.as_ref().map(|id| {
             self.author_id_idx
                 .get(id.as_str())
-                .map(|indices| indices.iter().copied().collect())
-                .unwrap_or_default()
+                .map_or_else(HashSet::new, |indices| indices.iter().copied().collect())
         });
         let by_author_username: Option<HashSet<usize>> =
             prepared.author_username.as_ref().map(|username| {
                 self.author_username_idx
                     .get(username.as_str())
-                    .map(|indices| indices.iter().copied().collect())
-                    .unwrap_or_default()
+                    .map_or_else(HashSet::new, |indices| indices.iter().copied().collect())
             });
 
         let candidates: Vec<usize> = match (by_author_id, by_author_username) {
@@ -229,8 +234,7 @@ impl LyricIndexDB {
             filter.author_username.as_ref().map(|author_username| {
                 self.author_username_idx
                     .get(author_username.as_str())
-                    .map(|indices| indices.iter().copied().collect())
-                    .unwrap_or_default()
+                    .map_or_else(HashSet::new, |indices| indices.iter().copied().collect())
             });
 
         let candidates: Vec<usize> = match (by_author_id, by_author_username) {

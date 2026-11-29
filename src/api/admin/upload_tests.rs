@@ -220,41 +220,65 @@ async fn upsert_private_lyric_uses_upload_time_and_refreshes_on_reupload() {
 }
 
 #[tokio::test]
-async fn public_filename_conflict_is_detected_from_structured_error() {
+async fn private_upload_still_rejects_names_from_other_sources() {
     let conn = init_db("sqlite::memory:").await.expect("init db");
     let parsed = ttml_processor::parse_ttml(SAMPLE_TTML).expect("sample ttml");
-    let public = build_entity_from_ttml("dup.ttml", SAMPLE_TTML, &parsed);
-    entity::Entity::insert(entity::ActiveModel::from(public.clone()))
+    for source in [
+        LyricSource::AmllDb,
+        LyricSource::TtmlHub,
+        LyricSource::AmLyrics,
+    ] {
+        let filename = format!("{}.ttml", source.as_str());
+        let mut public = build_entity_from_ttml(&filename, SAMPLE_TTML, &parsed);
+        public.source = source.as_str().into();
+        entity::Entity::insert(entity::ActiveModel::from(public.clone()))
+            .exec(&conn)
+            .await
+            .expect("seed non-private row");
+
+        let err = upsert_private_lyric(&conn, &filename, SAMPLE_TTML)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::BadRequest(ref message)
+            if message == "Filename already exists in the public library."));
+        assert_eq!(
+            entity::Entity::find_by_id(public.id)
+                .one(&conn)
+                .await
+                .unwrap(),
+            Some(public),
+            "rejected upload preserves the existing lyric"
+        );
+        assert!(
+            entity::Entity::find_by_id(
+                LyricId::from_private_filename(&filename)
+                    .get()
+                    .cast_signed()
+            )
+            .one(&conn)
+            .await
+            .unwrap()
+            .is_none()
+        );
+    }
+}
+
+#[tokio::test]
+async fn private_upload_primary_key_conflict_remains_a_server_error() {
+    let conn = init_db("sqlite::memory:").await.expect("init db");
+    let parsed = ttml_processor::parse_ttml(SAMPLE_TTML).expect("sample ttml");
+    let mut existing = build_entity_from_ttml("other.ttml", SAMPLE_TTML, &parsed);
+    existing.id = LyricId::from_private_filename("mine.ttml")
+        .get()
+        .cast_signed();
+    entity::Entity::insert(entity::ActiveModel::from(existing))
         .exec(&conn)
         .await
-        .expect("seed public row");
-
-    // 私库同名行：(source, filename) 不冲突，撞的是 lyrics.filename 列级 UNIQUE
-    let mut same_name = public.clone();
-    same_name.id += 1;
-    same_name.source = "private".to_string();
-    let err = entity::Entity::insert(entity::ActiveModel::from(same_name))
-        .exec(&conn)
+        .expect("seed colliding id");
+    let err = upsert_private_lyric(&conn, "mine.ttml", SAMPLE_TTML)
         .await
         .unwrap_err();
-    assert!(is_public_filename_conflict(&err), "{:?}", err.sql_err());
-
-    // 主键冲突同属唯一约束，但不是公库重名
-    let mut same_id = public;
-    same_id.filename = "other.ttml".to_string();
-    let err = entity::Entity::insert(entity::ActiveModel::from(same_id))
-        .exec(&conn)
-        .await
-        .unwrap_err();
-    assert!(err.sql_err().is_some());
-    assert!(!is_public_filename_conflict(&err));
-
-    // 非约束类错误
-    let err = conn
-        .execute_unprepared("SELECT * FROM no_such_table")
-        .await
-        .unwrap_err();
-    assert!(!is_public_filename_conflict(&err));
+    assert!(matches!(err, AppError::InternalServerError(_)));
 }
 
 async fn batch_state() -> AppState {
@@ -354,7 +378,7 @@ async fn batch_upload_continues_after_public_filename_conflict() {
     let state = batch_state().await;
     let parsed = ttml_processor::parse_ttml(SAMPLE_TTML).expect("sample ttml");
     let mut public = build_entity_from_ttml("public.ttml", SAMPLE_TTML, &parsed);
-    public.source = "public".to_string();
+    public.source = "amll-db".to_string();
     entity::Entity::insert(entity::ActiveModel::from(public))
         .exec(&state.store.conn)
         .await
@@ -385,7 +409,7 @@ async fn batch_upload_continues_after_public_filename_conflict() {
     assert_eq!(entries.len(), 2);
     assert!(
         entries.iter().any(|entry| {
-            entry.filename == "public.ttml" && entry.source == LyricSource::Public
+            entry.filename == "public.ttml" && entry.source == LyricSource::AmllDb
         })
     );
     assert!(

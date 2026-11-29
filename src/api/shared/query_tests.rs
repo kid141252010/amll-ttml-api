@@ -21,7 +21,10 @@ fn native_search_empty_string_params_returns_error() {
 fn search_source_parsing() {
     for (raw, expected) in [
         ("private", Some(LyricSource::Private)),
-        ("public", Some(LyricSource::Public)),
+        ("public", Some(LyricSource::AmllDb)),
+        ("amll-db", Some(LyricSource::AmllDb)),
+        ("ttml-hub", Some(LyricSource::TtmlHub)),
+        ("am-lyrics", Some(LyricSource::AmLyrics)),
         ("+private+", Some(LyricSource::Private)),
         ("all", None),
     ] {
@@ -43,7 +46,9 @@ fn search_source_parsing() {
 #[test]
 fn search_source_is_case_sensitive() {
     for raw in ["Private", "PUBLIC", "All"] {
-        let message = format!("'source' must be one of 'private', 'public', 'all', got '{raw}'.");
+        let message = format!(
+            "'source' must be one of 'private', 'ttml-hub', 'am-lyrics', 'amll-db', 'public', 'all', got '{raw}'."
+        );
         assert!(matches!(
             parse_search_query(&format!("q=x&source={raw}"), &NATIVE_SEARCH_DIALECT),
             Err(AppError::BadRequest(ref msg)) if *msg == message
@@ -73,7 +78,7 @@ fn search_invalid_source_returns_bad_request() {
     ];
     for result in results {
         assert!(matches!(result, Err(AppError::BadRequest(msg)) if msg ==
-            "'source' must be one of 'private', 'public', 'all', got 'bogus'."));
+            "'source' must be one of 'private', 'ttml-hub', 'am-lyrics', 'amll-db', 'public', 'all', got 'bogus'."));
     }
 }
 
@@ -140,7 +145,7 @@ fn native_search_source_param() {
     assert_eq!(query.source, Some(LyricSource::Private));
 
     let (query, _) = parse_search_query("q=x&source=public", &NATIVE_SEARCH_DIALECT).unwrap();
-    assert_eq!(query.source, Some(LyricSource::Public));
+    assert_eq!(query.source, Some(LyricSource::AmllDb));
 
     // all 与未传等价
     let (query, _) = parse_search_query("q=x&source=all", &NATIVE_SEARCH_DIALECT).unwrap();
@@ -155,7 +160,7 @@ fn native_search_invalid_source_returns_error() {
     assert!(matches!(
         result,
         Err(AppError::BadRequest(ref msg))
-            if msg == "'source' must be one of 'private', 'public', 'all', got 'bogus'."
+            if msg == "'source' must be one of 'private', 'ttml-hub', 'am-lyrics', 'amll-db', 'public', 'all', got 'bogus'."
     ));
 }
 
@@ -343,7 +348,7 @@ fn list_query_source_param() {
     );
     assert_eq!(
         parse_list_query("source=public").unwrap().filter.source,
-        Some(LyricSource::Public)
+        Some(LyricSource::AmllDb)
     );
     // all 等价于不传
     assert_eq!(parse_list_query("source=all").unwrap().filter.source, None);
@@ -353,8 +358,25 @@ fn list_query_source_param() {
     assert!(matches!(
         result,
         Err(AppError::BadRequest(ref msg))
-            if msg == "'source' must be one of 'private', 'public', 'all', got 'bogus'."
+            if msg == "'source' must be one of 'private', 'ttml-hub', 'am-lyrics', 'amll-db', 'public', 'all', got 'bogus'."
     ));
+}
+
+#[test]
+fn list_query_accepts_each_external_source_and_amll_db_alias() {
+    for (raw, source) in [
+        ("amll-db", LyricSource::AmllDb),
+        ("public", LyricSource::AmllDb),
+        ("ttml-hub", LyricSource::TtmlHub),
+        ("am-lyrics", LyricSource::AmLyrics),
+    ] {
+        let parsed = parse_list_query(&format!(
+            "source={raw}&cursor=1768754400682_699269132670751"
+        ))
+        .unwrap();
+        assert_eq!(parsed.filter.source, Some(source));
+        assert!(parsed.cursor.is_some());
+    }
 }
 
 #[test]
