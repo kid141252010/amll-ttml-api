@@ -78,6 +78,56 @@ fn schedule_defaults_overrides_and_disable_values() {
     }
 }
 
+#[test]
+fn missing_proxy_reuses_shared_client() {
+    let shared = Client::new();
+    let client = client_from_proxy_value(&shared, None);
+    assert!(matches!(client, Cow::Borrowed(client) if std::ptr::eq(client, &raw const shared)));
+}
+
+#[test]
+fn empty_proxy_reuses_shared_client() {
+    let shared = Client::new();
+    for value in ["", " ", " \t\r\n "] {
+        let client = client_from_proxy_value(&shared, Some(value));
+        assert!(matches!(client, Cow::Borrowed(client) if std::ptr::eq(client, &raw const shared)));
+    }
+}
+
+#[test]
+fn socks5h_proxy_builds_dedicated_client() {
+    let shared = Client::new();
+    for value in ["socks5h://127.0.0.1:1082", " socks5h://127.0.0.1:1082 "] {
+        let client = client_from_proxy_value(&shared, Some(value));
+        assert!(matches!(client, Cow::Owned(_)));
+    }
+}
+
+#[test]
+fn http_and_https_proxies_build_dedicated_clients() {
+    let shared = Client::new();
+    for value in ["http://127.0.0.1:8080", "https://127.0.0.1:8443"] {
+        let client = client_from_proxy_value(&shared, Some(value));
+        assert!(matches!(client, Cow::Owned(_)));
+    }
+}
+
+#[test]
+fn invalid_proxy_reuses_shared_client_without_panicking() {
+    let shared = Client::new();
+    for value in [
+        "not-a-url",
+        "not a proxy url",
+        "http://[invalid",
+        "socks5h://127.0.0.1:invalid",
+        "socks5h:///path",
+        "ftp://127.0.0.1:21",
+    ] {
+        let client = client_from_proxy_value(&shared, Some(value));
+        assert!(matches!(client, Cow::Borrowed(client) if std::ptr::eq(client, &raw const shared)));
+    }
+}
+
 #[tokio::test]
 async fn any_committed_change_refreshes_index_and_both_caches() {
     for result in [
