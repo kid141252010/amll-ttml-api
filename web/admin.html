@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>歌词上传（管理员）</title>
+  <title>歌词管理（管理员）</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main>
-    <h1>歌词上传（管理员）</h1>
+    <h1>歌词管理（管理员）</h1>
     <p class="hint">上传的歌词进入私有库，搜索时优先展示。密钥只保存在当前标签页的 sessionStorage 中。</p>
 
     <form id="upload-form">
@@ -32,6 +32,18 @@
 
     <div id="upload-result" aria-live="polite"></div>
 
+    <section aria-labelledby="external-sync-title">
+      <h2 id="external-sync-title">外部歌词库</h2>
+      <label for="external-source">同步来源</label>
+      <select id="external-source">
+        <option value="">全部外部来源</option>
+        <option value="ttml-hub">ttml-hub</option>
+        <option value="am-lyrics">am-lyrics</option>
+      </select>
+      <p><button type="button" id="sync-external-btn">同步外部歌词库</button></p>
+      <div id="sync-external-result" aria-live="polite"></div>
+    </section>
+
     <footer class="site-footer">
       <div>项目地址：<a href="https://github.com/kid141252010/amll-ttml-api" target="_blank" rel="noopener noreferrer">kid141252010/amll-ttml-api</a></div>
       <div>上游项目：<a href="https://github.com/amll-dev/amll-ttml-api" target="_blank" rel="noopener noreferrer">amll-dev/amll-ttml-api</a></div>
@@ -46,6 +58,8 @@
   const filenameField = document.getElementById('filename-field');
   const resultEl = document.getElementById('upload-result');
   const uploadBtn = document.getElementById('upload-btn');
+  const syncBtn = document.getElementById('sync-external-btn');
+  const syncResultEl = document.getElementById('sync-external-result');
 
   // 密钥只存 sessionStorage，关闭标签页即清除
   secretInput.value = sessionStorage.getItem('amll_admin_secret') || '';
@@ -76,6 +90,42 @@
     return '<a class="btn" href="/api/v1/lyrics/get?id=' + encodeURIComponent(item.id) +
       '" target="_blank" rel="noopener">按 id 查看</a>';
   }
+
+  syncBtn.addEventListener('click', async () => {
+    const secret = secretInput.value.trim();
+    if (!secret) { syncResultEl.innerHTML = '<p class="error">请先填写 ADMIN_SECRET</p>'; return; }
+    const source = document.getElementById('external-source').value;
+    const url = '/api/v1/admin/sync-external' + (source ? '?source=' + encodeURIComponent(source) : '');
+    syncBtn.disabled = true;
+    syncResultEl.innerHTML = '<p class="hint">同步中，请等待结果…</p>';
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + secret },
+      });
+      let json = null;
+      try { json = await resp.json(); } catch (e) { /* 非 JSON 响应 */ }
+      if (resp.status === 401 || (json && json.status === 401)) {
+        syncResultEl.innerHTML = '<p class="error">密钥错误（401）：请检查 ADMIN_SECRET 是否正确</p>';
+        return;
+      }
+      if (!resp.ok || !json || json.status !== 200) {
+        syncResultEl.innerHTML = '<p class="error">同步失败：' +
+          escapeHtml((json && (json.message || json.error)) || ('HTTP ' + resp.status)) + '</p>';
+        return;
+      }
+      syncResultEl.innerHTML = Object.entries(json.data).map(([name, result]) =>
+        '<div class="card"><p>' + escapeHtml(name) + '</p><p>新增 ' + escapeHtml(result.added) +
+        '，更新 ' + escapeHtml(result.updated) + '，删除 ' + escapeHtml(result.deleted) +
+        '，跳过 ' + escapeHtml(result.skipped) + '，失败 ' + escapeHtml(result.failed) + '</p>' +
+        (result.error ? '<p class="error">' + escapeHtml(result.error) + '</p>' : '') + '</div>'
+      ).join('');
+    } catch (e) {
+      syncResultEl.innerHTML = '<p class="error">请求失败：' + escapeHtml(e.message) + '</p>';
+    } finally {
+      syncBtn.disabled = false;
+    }
+  });
 
   document.getElementById('upload-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();

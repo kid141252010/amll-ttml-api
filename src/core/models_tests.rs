@@ -3,18 +3,34 @@ use crate::core::test_utils::make_song;
 
 #[test]
 fn lyric_source_conversion_and_serialization() {
-    assert_eq!(LyricSource::from("private"), LyricSource::Private);
-    assert_eq!(LyricSource::from("public"), LyricSource::Public);
-    assert_eq!(LyricSource::from("bogus"), LyricSource::Public);
-    assert_eq!(LyricSource::from(""), LyricSource::Public);
-    assert!(LyricSource::Private.rank() < LyricSource::Public.rank());
-
-    let serialized = serde_json::to_string(&LyricSource::Private).unwrap();
-    assert_eq!(serialized, r#""private""#);
+    for (source, name) in [
+        (LyricSource::Private, "private"),
+        (LyricSource::TtmlHub, "ttml-hub"),
+        (LyricSource::AmLyrics, "am-lyrics"),
+        (LyricSource::AmllDb, "amll-db"),
+    ] {
+        assert_eq!(source.as_str(), name);
+        assert_eq!(LyricSource::from(name), source);
+        assert_eq!(serde_json::to_value(source).unwrap(), name);
+        assert_eq!(
+            serde_json::from_value::<LyricSource>(serde_json::json!(name)).unwrap(),
+            source
+        );
+    }
+    assert_eq!(LyricSource::from("public"), LyricSource::AmllDb);
     assert_eq!(
-        serde_json::from_str::<LyricSource>(&serialized).unwrap(),
-        LyricSource::Private
+        serde_json::from_str::<LyricSource>(r#""public""#).unwrap(),
+        LyricSource::AmllDb
     );
+    assert_eq!(LyricSource::from("bogus"), LyricSource::AmllDb);
+    assert_eq!(LyricSource::from(""), LyricSource::AmllDb);
+    assert_eq!(LyricSource::Private.rank(), 0);
+    assert_eq!(LyricSource::TtmlHub.rank(), 1);
+    assert_eq!(LyricSource::AmLyrics.rank(), 1);
+    assert_eq!(LyricSource::AmllDb.rank(), 2);
+    assert!(LyricSource::Private.rank() < LyricSource::TtmlHub.rank());
+    assert_eq!(LyricSource::TtmlHub.rank(), LyricSource::AmLyrics.rank());
+    assert!(LyricSource::AmLyrics.rank() < LyricSource::AmllDb.rank());
 }
 
 #[test]

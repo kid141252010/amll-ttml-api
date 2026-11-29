@@ -8,6 +8,7 @@ use sea_orm::{
     Database,
     DatabaseConnection,
     DbErr,
+    TransactionTrait,
 };
 use tracing::{
     error,
@@ -18,7 +19,8 @@ use tracing::{
 const CREATE_LYRICS_TABLE_SQL: &str = r"
 CREATE TABLE IF NOT EXISTS lyrics (
     id BIGINT PRIMARY KEY,
-    filename TEXT NOT NULL UNIQUE,
+    filename TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'amll-db',
     timestamp BIGINT NOT NULL,
     track_names JSON NOT NULL,
     artist_names JSON NOT NULL,
@@ -82,7 +84,7 @@ const FTS_TRIGGERS: [&str; 3] = [
 /// 只忽略该错误，其余错误正常上抛，即实现幂等
 async fn migrate_source_column(db: &DatabaseConnection) -> Result<(), DbErr> {
     if let Err(e) = db
-        .execute_unprepared("ALTER TABLE lyrics ADD COLUMN source TEXT NOT NULL DEFAULT 'public'")
+        .execute_unprepared("ALTER TABLE lyrics ADD COLUMN source TEXT NOT NULL DEFAULT 'amll-db'")
         .await
         && !e.to_string().contains("duplicate column name")
     {
@@ -94,6 +96,80 @@ async fn migrate_source_column(db: &DatabaseConnection) -> Result<(), DbErr> {
     )
     .await?;
 
+    Ok(())
+}
+
+/// 公库更名：旧数据统一为 amll-db；UPDATE 条件保证可重复执行
+async fn migrate_amll_db_source(db: &DatabaseConnection) -> Result<(), DbErr> {
+    db.execute_unprepared("UPDATE lyrics SET source='amll-db' WHERE source='public'")
+        .await?;
+    Ok(())
+}
+
+/// 移除旧表的 filename 全局唯一约束，允许不同来源使用同一个文件名
+///
+/// SQLite 的表级 UNIQUE 不能直接 DROP；事务内重建表，保留行 ID、内容和现有 FTS 行。
+/// 原表上的 FTS 触发器先移除，在 `init_db` 后半段统一重建，避免复制期间重复写 FTS。
+async fn migrate_source_filename_unique(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let indexes = db
+        .query_all_raw(sea_orm::Statement::from_string(
+            db.get_database_backend(),
+            "PRAGMA index_list('lyrics')",
+        ))
+        .await?;
+    let mut has_global_filename_unique = false;
+    for index in indexes {
+        if index.try_get::<i64>("", "unique")? == 0 {
+            continue;
+        }
+        let name = index.try_get::<String>("", "name")?;
+        let columns = db
+            .query_all_raw(sea_orm::Statement::from_string(
+                db.get_database_backend(),
+                format!("PRAGMA index_info('{}')", name.replace('\'', "''")),
+            ))
+            .await?;
+        if columns.len() == 1 && columns[0].try_get::<String>("", "name")? == "filename" {
+            has_global_filename_unique = true;
+            break;
+        }
+    }
+    if !has_global_filename_unique {
+        return Ok(());
+    }
+
+    let txn = db.begin().await?;
+    for trigger in ["lyrics_ai", "lyrics_ad", "lyrics_au"] {
+        txn.execute_unprepared(&format!("DROP TRIGGER IF EXISTS {trigger}"))
+            .await?;
+    }
+    txn.execute_unprepared(&CREATE_LYRICS_TABLE_SQL.replace(
+        "CREATE TABLE IF NOT EXISTS lyrics (",
+        "CREATE TABLE lyrics_source_migration (",
+    ))
+    .await?;
+    txn.execute_unprepared(
+        "INSERT INTO lyrics_source_migration (
+            id, filename, source, timestamp, track_names, artist_names, album_names,
+            normalized_track_names, normalized_artist_names, normalized_album_names,
+            ncm_music_ids, qq_music_ids, apple_music_ids, spotify_ids, isrcs,
+            author_ids, author_usernames, lyric_text, bg_vocal_text, raw_ttml
+        ) SELECT
+            id, filename, source, timestamp, track_names, artist_names, album_names,
+            normalized_track_names, normalized_artist_names, normalized_album_names,
+            ncm_music_ids, qq_music_ids, apple_music_ids, spotify_ids, isrcs,
+            author_ids, author_usernames, lyric_text, bg_vocal_text, raw_ttml
+        FROM lyrics",
+    )
+    .await?;
+    txn.execute_unprepared("DROP TABLE lyrics").await?;
+    txn.execute_unprepared("ALTER TABLE lyrics_source_migration RENAME TO lyrics")
+        .await?;
+    txn.execute_unprepared(
+        "CREATE UNIQUE INDEX idx_lyrics_source_filename ON lyrics(source, filename)",
+    )
+    .await?;
+    txn.commit().await?;
     Ok(())
 }
 
@@ -114,6 +190,11 @@ pub async fn init_db(db_url: &str) -> Result<DatabaseConnection, DbErr> {
     db.execute_unprepared(CREATE_LYRICS_TABLE_SQL).await?;
     db.execute_unprepared(CREATE_META_INFO_TABLE_SQL).await?;
     migrate_source_column(&db).await?;
+    migrate_amll_db_source(&db).await?;
+    migrate_source_filename_unique(&db).await?;
+    // 替代旧 UNIQUE 自带的文件名索引，上传重名检查仍可直接按 filename 查询。
+    db.execute_unprepared("CREATE INDEX IF NOT EXISTS idx_lyrics_filename ON lyrics(filename)")
+        .await?;
 
     let fts_res = db.execute_unprepared(CREATE_LYRICS_FTS_TABLE_SQL).await;
 

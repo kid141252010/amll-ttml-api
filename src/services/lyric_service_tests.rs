@@ -257,7 +257,7 @@ async fn list_lyrics_private_first_and_source_filter() {
         &store,
         ListQuery {
             filter: ListFilter {
-                source: Some(LyricSource::Public),
+                source: Some(LyricSource::AmllDb),
                 ..ListFilter::default()
             },
             ..default_list_query()
@@ -808,7 +808,7 @@ async fn search_lyric_filters_fts_hits_by_source() {
 
     for (source, expected_ids) in [
         (Some(LyricSource::Private), vec![private_id]),
-        (Some(LyricSource::Public), vec![public_id]),
+        (Some(LyricSource::AmllDb), vec![public_id]),
         (None, vec![public_id, private_id]),
     ] {
         let query = SearchQuery {

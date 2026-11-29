@@ -22,46 +22,54 @@ pub struct RawIndexEntry {
     pub metadata: Vec<(String, Vec<String>)>,
 }
 
-/// 歌词条目来源：公库（上游 amll-ttml-db 同步）或私库（用户上传）
+/// 歌词条目来源：私库、外部歌词库或上游 amll-ttml-db
 ///
-/// 读路径按 `rank()` 排序，私库永远排在公库前面
+/// 读路径按 `rank()` 排序，私库优先，其次外部歌词库，最后 amll-db
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum LyricSource {
     #[default]
-    Public,
+    #[serde(rename = "amll-db", alias = "public")]
+    AmllDb,
     Private,
+    TtmlHub,
+    AmLyrics,
 }
 
 impl LyricSource {
-    /// 排序键：私库 0，公库 1，数值越小越优先
+    /// 排序键：私库 0，两个外部库 1，amll-db 2，数值越小越优先
     #[must_use]
     pub const fn rank(self) -> u8 {
         match self {
             Self::Private => 0,
-            Self::Public => 1,
+            Self::TtmlHub | Self::AmLyrics => 1,
+            Self::AmllDb => 2,
         }
     }
 
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Public => "public",
+            Self::AmllDb => "amll-db",
             Self::Private => "private",
+            Self::TtmlHub => "ttml-hub",
+            Self::AmLyrics => "am-lyrics",
         }
     }
 }
 
-/// 库里 `source` 列的取值只有 `public` / `private`；其他值说明数据被意外改写，
-/// 打 warn 后按公库处理，不让单条脏数据阻断索引重建
+/// 兼容旧库的 `public`；未知值打 warn 后按 amll-db 处理，
+/// 不让单条脏数据阻断索引重建
 impl From<&str> for LyricSource {
     fn from(s: &str) -> Self {
         match s {
             "private" => Self::Private,
-            "public" => Self::Public,
+            "amll-db" | "public" => Self::AmllDb,
+            "ttml-hub" => Self::TtmlHub,
+            "am-lyrics" => Self::AmLyrics,
             other => {
-                warn!("Unknown lyric source {other:?}, falling back to 'public'");
-                Self::Public
+                warn!("Unknown lyric source {other:?}, falling back to 'amll-db'");
+                Self::AmllDb
             }
         }
     }
@@ -210,7 +218,7 @@ pub struct SearchQuery {
     pub author_id: Option<String>,
     pub author_username: Option<String>,
 
-    /// 来源过滤：`None` 表示公私库都要（`source=all` 或未传）
+    /// 来源过滤：`None` 表示全部来源（`source=all` 或未传）
     pub source: Option<LyricSource>,
 }
 

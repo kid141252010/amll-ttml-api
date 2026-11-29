@@ -246,7 +246,10 @@ impl SyncService {
     }
 
     async fn get_local_count(&self) -> Result<usize> {
-        let count = entity::Entity::find().count(&self.db).await?;
+        let count = entity::Entity::find()
+            .filter(entity::Column::Source.eq("amll-db"))
+            .count(&self.db)
+            .await?;
         Ok(count as usize)
     }
 
@@ -254,6 +257,7 @@ impl SyncService {
         let filenames: Vec<String> = entity::Entity::find()
             .select_only()
             .column(entity::Column::Filename)
+            .filter(entity::Column::Source.eq("amll-db"))
             .into_tuple::<String>()
             .all(&self.db)
             .await?;
@@ -422,8 +426,8 @@ impl SyncService {
     }
 
     async fn batch_upsert_entries(&self, models: &[entity::Model]) -> Result<()> {
-        // 私库文件名集合：公库同步永远不能覆盖私库行。表级 filename UNIQUE 使重名
-        // 在正常流程下不可能发生（上传接口会先报 400），这里是纵深防御——
+        // 私库文件名集合：保留公库同步遇到私库同名文件时跳过的既有行为。
+        // 上传接口仍会拒绝已经存在的文件名，这里是纵深防御——
         // 命中私库文件名的模型直接跳过，不报错、不中断整批同步
         let private_filenames: HashSet<String> = entity::Entity::find()
             .select_only()
@@ -449,27 +453,30 @@ impl SyncService {
 
             entity::Entity::insert_many(active_models)
                 .on_conflict(
-                    sea_orm::sea_query::OnConflict::column(entity::Column::Filename)
-                        .update_columns([
-                            entity::Column::Timestamp,
-                            entity::Column::TrackNames,
-                            entity::Column::ArtistNames,
-                            entity::Column::AlbumNames,
-                            entity::Column::NormalizedTrackNames,
-                            entity::Column::NormalizedArtistNames,
-                            entity::Column::NormalizedAlbumNames,
-                            entity::Column::NcmMusicIds,
-                            entity::Column::QqMusicIds,
-                            entity::Column::AppleMusicIds,
-                            entity::Column::SpotifyIds,
-                            entity::Column::Isrcs,
-                            entity::Column::AuthorIds,
-                            entity::Column::AuthorUsernames,
-                            entity::Column::LyricText,
-                            entity::Column::BgVocalText,
-                            entity::Column::RawTtml,
-                        ])
-                        .to_owned(),
+                    sea_orm::sea_query::OnConflict::columns([
+                        entity::Column::Source,
+                        entity::Column::Filename,
+                    ])
+                    .update_columns([
+                        entity::Column::Timestamp,
+                        entity::Column::TrackNames,
+                        entity::Column::ArtistNames,
+                        entity::Column::AlbumNames,
+                        entity::Column::NormalizedTrackNames,
+                        entity::Column::NormalizedArtistNames,
+                        entity::Column::NormalizedAlbumNames,
+                        entity::Column::NcmMusicIds,
+                        entity::Column::QqMusicIds,
+                        entity::Column::AppleMusicIds,
+                        entity::Column::SpotifyIds,
+                        entity::Column::Isrcs,
+                        entity::Column::AuthorIds,
+                        entity::Column::AuthorUsernames,
+                        entity::Column::LyricText,
+                        entity::Column::BgVocalText,
+                        entity::Column::RawTtml,
+                    ])
+                    .to_owned(),
                 )
                 .exec(&self.db)
                 .await?;
@@ -524,7 +531,7 @@ pub fn build_entity_from_ttml(
     entity::Model {
         id,
         filename: filename.to_string(),
-        source: "public".to_string(),
+        source: "amll-db".to_string(),
         timestamp,
         track_names: flatten_vec(&meta.title),
         artist_names: flatten_vec(&meta.artist),

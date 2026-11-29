@@ -81,26 +81,7 @@ async fn main() -> Result<()> {
         state.store.lyric_count()
     );
 
-    let state_clone = state.clone();
-    tokio::spawn(async move {
-        if let Err(e) = state_clone.syncer.sync(false).await {
-            error!("Initial DB fetch/sync failed: {e:?}");
-        }
-    });
-
-    let state_periodic = state.clone();
-    tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_hours(24));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        interval.tick().await;
-        loop {
-            interval.tick().await;
-            info!("Periodic DB update triggered (daily fallback)");
-            if let Err(e) = state_periodic.syncer.sync(false).await {
-                error!("Periodic DB update failed: {e:?}");
-            }
-        }
-    });
+    spawn_sync_tasks(&state);
 
     let app = create_app(state);
 
@@ -151,6 +132,31 @@ async fn main() -> Result<()> {
     })?;
 
     Ok(())
+}
+
+/// 主词库首次同步后启动外部库；所有网络同步在后台运行。
+fn spawn_sync_tasks(state: &AppState) {
+    let state_clone = state.clone();
+    tokio::spawn(async move {
+        if let Err(e) = state_clone.syncer.sync(false).await {
+            error!("Initial DB fetch/sync failed: {e:?}");
+        }
+        state_clone.external_syncer.run_periodic().await;
+    });
+
+    let state_periodic = state.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_hours(24));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            info!("Periodic DB update triggered (daily fallback)");
+            if let Err(e) = state_periodic.syncer.sync(false).await {
+                error!("Periodic DB update failed: {e:?}");
+            }
+        }
+    });
 }
 
 /// 按环境变量启用请求统计

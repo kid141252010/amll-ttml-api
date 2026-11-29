@@ -8,7 +8,7 @@ fn make_test_entry() -> SongEntry {
         id: LyricId::from_u64_masked(LyricId::MAX),
         filename: CompactString::new("test.ttml"),
         timestamp: 123_456_789,
-        source: LyricSource::Public,
+        source: LyricSource::AmllDb,
         track_names: vec![
             CompactString::new("Primary Title"),
             CompactString::new("Secondary Title"),

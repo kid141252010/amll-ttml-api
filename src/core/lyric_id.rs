@@ -8,7 +8,10 @@ use serde::{
     Serialize,
 };
 
-use crate::core::error::AppError;
+use crate::core::{
+    error::AppError,
+    models::LyricSource,
+};
 
 /// 歌词 ID 类型，封装 53 位 JavaScript Safe Integer 安全区间 `(0 ..= 9,007,199,254,740,991)`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -66,7 +69,15 @@ impl LyricId {
     /// 采用与 [`LyricId::from_filename`] 相同的 FNV-1a 算法，仅输入不同
     #[must_use]
     pub fn from_private_filename(filename: &str) -> Self {
-        Self::from_filename(&format!("private:{filename}"))
+        Self::from_source_filename(LyricSource::Private, filename)
+    }
+
+    /// 从来源与文件名生成 [`LyricId`]，哈希输入为 `<source>:<filename>`
+    ///
+    /// 已有 amll-db 行仍使用 [`LyricId::from_filename`]，保留历史 ID
+    #[must_use]
+    pub fn from_source_filename(source: LyricSource, filename: &str) -> Self {
+        Self::from_filename(&format!("{}:{filename}", source.as_str()))
     }
 
     /// 从字符串解析并校验 53 位边界

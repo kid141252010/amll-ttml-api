@@ -168,10 +168,12 @@ fn parse_source(raw: Option<&str>) -> Result<Option<LyricSource>, AppError> {
         || Ok(None),
         |s| match s {
             "private" => Ok(Some(LyricSource::Private)),
-            "public" => Ok(Some(LyricSource::Public)),
+            "amll-db" | "public" => Ok(Some(LyricSource::AmllDb)),
+            "ttml-hub" => Ok(Some(LyricSource::TtmlHub)),
+            "am-lyrics" => Ok(Some(LyricSource::AmLyrics)),
             "all" => Ok(None),
             _ => Err(AppError::BadRequest(format!(
-                "'source' must be one of 'private', 'public', 'all', got '{s}'."
+                "'source' must be one of 'private', 'ttml-hub', 'am-lyrics', 'amll-db', 'public', 'all', got '{s}'."
             ))),
         },
     )
@@ -322,11 +324,10 @@ pub fn parse_list_query(query_str: &str) -> Result<ListQuery, AppError> {
                 ));
             }
             // 游标二分依赖 (timestamp, id) 全序；source=all 时私库优先会打乱它，
-            // 因此游标分页必须显式指定 source=private 或 source=public
+            // 因此游标分页必须显式指定单个 source
             if filter.source.is_none() {
                 return Err(AppError::BadRequest(
-                    "'cursor' pagination requires an explicit 'source=private' or 'source=public'."
-                        .into(),
+                    "'cursor' pagination requires an explicit lyric 'source'.".into(),
                 ));
             }
             Some(Cursor::parse(s)?)

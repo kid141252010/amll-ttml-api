@@ -9,7 +9,7 @@ use serde::{
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: i64,
-    #[sea_orm(unique, indexed)]
+    #[sea_orm(indexed)]
     pub filename: String,
     pub source: String,
     pub timestamp: i64,
@@ -41,6 +41,10 @@ pub struct Model {
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+#[allow(
+    clippy::empty_enums,
+    reason = "SeaORM represents tables without relations with an empty enum"
+)]
 pub enum Relation {}
 
 impl ActiveModelBehavior for ActiveModel {}
@@ -61,6 +65,10 @@ pub mod meta {
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    #[allow(
+        clippy::empty_enums,
+        reason = "SeaORM represents tables without relations with an empty enum"
+    )]
     pub enum Relation {}
 
     impl ActiveModelBehavior for ActiveModel {}

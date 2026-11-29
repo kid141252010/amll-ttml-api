@@ -24,7 +24,7 @@ pub fn make_song(
         id: LyricId::from_filename(filename),
         filename: CompactString::new(filename),
         timestamp,
-        source: LyricSource::Public,
+        source: LyricSource::AmllDb,
         track_names: track_names.iter().map(|s| CompactString::new(*s)).collect(),
         artist_names: artist_names
             .iter()

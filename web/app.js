@@ -95,7 +95,7 @@ function cardHtml(item) {
   const snippet = item.matchContext && item.matchContext.snippet;
   return '<article class="card" data-id="' + escapeHtml(item.id) + '">' +
     '<div class="card-head"><span class="title">' + escapeHtml(title) + '</span>' +
-    '<span class="badge' + (isPrivate ? ' private' : '') + '">' + (isPrivate ? '私有' : '公开') + '</span></div>' +
+    '<span class="badge' + (isPrivate ? ' private' : '') + '">' + escapeHtml(isPrivate ? '私有' : item.source) + '</span></div>' +
     infoDl(item) +
     '<div class="detail-actions">' +
     '<button type="button" class="copy-btn">复制信息</button>' +

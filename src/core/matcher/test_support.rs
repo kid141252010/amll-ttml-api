@@ -36,7 +36,7 @@ pub fn make_full_entry(
         id: LyricId::from_filename("test.ttml"),
         filename: CompactString::new("test.ttml"),
         timestamp: 0,
-        source: LyricSource::Public,
+        source: LyricSource::AmllDb,
         track_names: raw(track_names),
         artist_names: raw(artist_names),
         album_names: raw(album_names),

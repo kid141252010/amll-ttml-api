@@ -35,7 +35,7 @@ async fn rebuild_index_makes_sqlite_rows_queryable() {
     entity::Entity::insert(entity::ActiveModel {
         id: Set(LyricId::from_filename("one.ttml").get().cast_signed()),
         filename: Set("one.ttml".to_string()),
-        source: Set("public".to_string()),
+        source: Set("amll-db".to_string()),
         timestamp: Set(1),
         track_names: Set(json!(["Test Song One"])),
         artist_names: Set(json!(["Artist Alpha"])),
@@ -87,8 +87,8 @@ fn fts_row(
 ) -> entity::ActiveModel {
     let empty: Value = json!([]);
     let id = match source {
-        LyricSource::Public => LyricId::from_filename(filename),
-        LyricSource::Private => LyricId::from_private_filename(filename),
+        LyricSource::AmllDb => LyricId::from_filename(filename),
+        source => LyricId::from_source_filename(source, filename),
     };
     entity::ActiveModel {
         id: Set(id.get().cast_signed()),
@@ -126,7 +126,7 @@ async fn crowded_fts_store() -> DbLyricStore {
         .map(|i| {
             fts_row(
                 &format!("bulk_{i:03}.ttml"),
-                LyricSource::Public,
+                LyricSource::AmllDb,
                 "other",
                 "needle needle needle",
             )
@@ -135,7 +135,7 @@ async fn crowded_fts_store() -> DbLyricStore {
     rows.extend((0..TARGET_PUBLIC).map(|i| {
         fts_row(
             &format!("target_{i}.ttml"),
-            LyricSource::Public,
+            LyricSource::AmllDb,
             "target",
             &long_text,
         )
@@ -206,7 +206,7 @@ async fn lyric_search_public_source_excludes_private_hits() {
 
     let res = search_lyric(
         &store,
-        &lyric_query(Some(LyricSource::Public), None),
+        &lyric_query(Some(LyricSource::AmllDb), None),
         page(1, 100),
     )
     .await;
@@ -215,7 +215,7 @@ async fn lyric_search_public_source_excludes_private_hits() {
     assert!(
         res.items
             .iter()
-            .all(|hit| hit.entry.source == LyricSource::Public)
+            .all(|hit| hit.entry.source == LyricSource::AmllDb)
     );
 }
 
@@ -320,6 +320,83 @@ async fn fake_remote() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
 
 const DB_TTML: &str = r#"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="00:01.000" end="00:02.000">from db</p></div></body></tt>"#;
 const REMOTE_TTML: &str = r#"<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="00:01.000" end="00:02.000">from remote</p></div></body></tt>"#;
+
+#[tokio::test]
+async fn same_filename_from_different_sources_reads_and_caches_by_row_id() {
+    let conn = init_db("sqlite::memory:").await.unwrap();
+    for (source, text) in [
+        (LyricSource::AmllDb, DB_TTML),
+        (LyricSource::TtmlHub, REMOTE_TTML),
+        (LyricSource::AmLyrics, DB_TTML),
+    ] {
+        let parsed = ttml_processor::parse_ttml(text).unwrap();
+        let mut model =
+            crate::services::sync_service::build_entity_from_ttml("same.ttml", text, &parsed);
+        model.source = source.as_str().to_string();
+        if source != LyricSource::AmllDb {
+            model.id = LyricId::from_source_filename(source, "same.ttml")
+                .get()
+                .cast_signed();
+        }
+        entity::Entity::insert(entity::ActiveModel::from(model))
+            .exec(&conn)
+            .await
+            .unwrap();
+    }
+    let store = DbLyricStore::new(conn);
+    store.rebuild_index().await.unwrap();
+    // 旧的文件名缓存中有其他来源内容，也不能污染按 ID 定位的请求。
+    store
+        .ttml_cache
+        .insert("same.ttml".to_string(), "wrong source".to_string())
+        .await;
+    let (by_filename, text) = crate::services::lyric_service::get_lyric(
+        &store,
+        IdQuery {
+            filename: Some("same.ttml".to_string()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        by_filename.source.rank(),
+        1,
+        "external sources precede amll-db"
+    );
+    assert_eq!(
+        text,
+        if by_filename.source == LyricSource::TtmlHub {
+            REMOTE_TTML
+        } else {
+            DB_TTML
+        }
+    );
+    for _ in 0..2 {
+        for entry in &store.index.load_full().entries {
+            let (song, text) = crate::services::lyric_service::get_lyric(
+                &store,
+                IdQuery {
+                    id: Some(entry.id),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let expected = if entry.source == LyricSource::TtmlHub {
+                REMOTE_TTML
+            } else {
+                DB_TTML
+            };
+            assert_eq!(song.source, entry.source);
+            assert_eq!(text, expected);
+            let (_, formatted) = crate::services::lyric_service::lrclib_get_by_id(&store, entry.id)
+                .await
+                .unwrap();
+            assert_eq!(formatted, parse_and_format_ttml(expected));
+        }
+    }
+}
 
 /// 远程层指向本地假服务、SQLite 里有一行 `local.ttml` 的存储
 async fn layered_store() -> (DbLyricStore, Arc<std::sync::atomic::AtomicUsize>) {
