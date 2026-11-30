@@ -18,6 +18,7 @@ OpenAPI 规范见 <https://amll.dev/api/ttml/openapi.yaml>。
 | --- | --- |
 | `EXTERNAL_SYNC_ENABLED` | 默认启用；设为 `0` 或 `false` 禁用自动及手动外部同步 |
 | `EXTERNAL_SYNC_INTERVAL_HOURS` | `6`，正整数小时；无效值使用默认间隔 |
+| `EXTERNAL_SYNC_PROXY` | 外部同步专用代理，如 `socks5h://127.0.0.1:1082`，也支持 `http://` / `https://`；未设置、留空或配置失败时复用共享 client，仅作用于外部同步 |
 | `TTML_HUB_BASE` | `https://2755337087.github.io/ttml-hub` |
 | `AM_LYRICS_BASE` | `https://raw.githubusercontent.com/Zennmn/am-lyrics/main` |
 

@@ -1,12 +1,14 @@
 //! 外部歌词库的同步编排：串行处理触发请求，并复用主词库的索引、缓存刷新路径。
 
 use std::{
+    borrow::Cow,
     future::Future,
     pin::Pin,
     sync::Arc,
     time::Duration,
 };
 
+use reqwest::Client;
 use tokio::sync::Mutex;
 use tracing::{
     info,
@@ -60,6 +62,40 @@ impl ExternalSyncConfig {
     }
 }
 
+/// 借用值表示复用共享 client；仅在代理配置有效时构造专用 client。
+fn client_from_proxy_value<'a>(shared: &'a Client, proxy: Option<&str>) -> Cow<'a, Client> {
+    let Some(proxy_url) = proxy.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Cow::Borrowed(shared);
+    };
+    let client = reqwest::Url::parse(proxy_url)
+        .map_err(anyhow::Error::from)
+        .and_then(|proxy_url| {
+            anyhow::ensure!(
+                proxy_url.has_host()
+                    && matches!(
+                        proxy_url.scheme(),
+                        "http" | "https" | "socks4" | "socks4a" | "socks5" | "socks5h"
+                    ),
+                "expected an HTTP(S) or SOCKS proxy URL with a host"
+            );
+            Ok(Client::builder()
+                .user_agent("amll-ttml-api/0.1")
+                .timeout(Duration::from_secs(30))
+                .proxy(reqwest::Proxy::all(proxy_url)?)
+                .build()?)
+        });
+    match client {
+        Ok(client) => Cow::Owned(client),
+        Err(error) => {
+            warn!(
+                ?error,
+                "Failed to configure EXTERNAL_SYNC_PROXY; using shared HTTP client"
+            );
+            Cow::Borrowed(shared)
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ExternalLyricSyncer {
     store: DbLyricStore,
@@ -72,7 +108,11 @@ impl ExternalLyricSyncer {
     #[must_use]
     pub fn new(store: DbLyricStore) -> Self {
         let conn = store.conn.clone();
-        let client = store.client.clone();
+        let client = client_from_proxy_value(
+            &store.client,
+            std::env::var("EXTERNAL_SYNC_PROXY").ok().as_deref(),
+        )
+        .into_owned();
         let mut syncer = Self::with_runner(store, move |source| {
             let service = ExternalSyncService::new(conn.clone(), client.clone());
             Box::pin(async move { service.sync(source).await })

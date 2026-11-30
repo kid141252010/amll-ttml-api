@@ -28,7 +28,7 @@ parquet = { version = "60", default-features = false, features = [
     "arrow",
     "zstd",
 ] }
-reqwest = { version = "0.13", features = ["json", "default-tls"] }
+reqwest = { version = "0.13", features = ["json", "default-tls", "socks"] }
 sha2 = "0.11"
 sea-orm = { version = "2.0.0", features = [
     "runtime-tokio-rustls",
