@@ -44,11 +44,13 @@ docker rm -f "amll-api-${TARGET_SLOT}" 2>/dev/null || true
 
 # 3. 启动新容器（严格限制内存与日志，挂载持久化卷与环境变量）
 echo "[3/6] 正在启动目标容器 amll-api-${TARGET_SLOT}..."
+# 让容器可经 host.docker.internal 访问宿主机服务（例如 EXTERNAL_SYNC_PROXY 指向的宿主机代理）
 docker run -d \
   --name "amll-api-${TARGET_SLOT}" \
   --restart unless-stopped \
   --memory=280m --memory-swap=512m \
   --log-opt max-size=50m --log-opt max-file=3 \
+  --add-host=host.docker.internal:host-gateway \
   -p 127.0.0.1:${TARGET_PORT}:3000 \
   --env-file /etc/amll-ttml-api/env \
   -e PORT=3000 \
