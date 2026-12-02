@@ -41,11 +41,52 @@ fn check_dash_paren_equivalence(s_dash: &str, s_paren: &str) -> bool {
     false
 }
 
+fn leading_parenthetical_body(name: &str) -> Option<&str> {
+    let body = name
+        .strip_prefix('(')?
+        .split_once(')')?
+        .0
+        .trim_start_matches('…')
+        .trim();
+    (!body.is_empty()).then_some(body)
+}
+
+const fn max_name_match(left: NameMatchType, right: NameMatchType) -> NameMatchType {
+    if left as u8 >= right as u8 {
+        left
+    } else {
+        right
+    }
+}
+
+fn compare_leading_body(body: &str, other: &str) -> NameMatchType {
+    let mut result = compare_name_core(body, other);
+    let other = other.trim();
+    if !other.is_empty() && (body.contains(other) || other.contains(body)) {
+        result = max_name_match(result, NameMatchType::High);
+    }
+    result
+}
+
 pub fn compare_name(name1_opt: Option<&str>, name2_opt: Option<&str>) -> NameMatchType {
     let (Some(name1), Some(name2)) = (name1_opt, name2_opt) else {
         return NameMatchType::NoMatch;
     };
 
+    let mut result = compare_name_core(name1, name2);
+    if let Some(body1) = leading_parenthetical_body(name1) {
+        result = max_name_match(result, compare_leading_body(body1, name2));
+        if let Some(body2) = leading_parenthetical_body(name2) {
+            result = max_name_match(result, compare_name_core(body1, body2));
+        }
+    }
+    if let Some(body2) = leading_parenthetical_body(name2) {
+        result = max_name_match(result, compare_leading_body(body2, name1));
+    }
+    result
+}
+
+fn compare_name_core(name1: &str, name2: &str) -> NameMatchType {
     if name1.trim() == name2.trim() {
         return NameMatchType::Perfect;
     }

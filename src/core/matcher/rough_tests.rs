@@ -41,6 +41,33 @@ fn rough_match_global_keyword_no_match() {
 }
 
 #[test]
+fn rough_match_global_fullwidth_title_uses_normalized_names() {
+    let query = SearchQuery {
+        global_keyword: Some("（……醉鬼阿Q）（feat. 孙燕姿）".into()),
+        ..Default::default()
+    };
+    let prepared = PreparedQuery::from_search_query(&query);
+    let entry = make_entry(&["（……醉鬼阿Q）（feat. 孙燕姿）"], &["孙燕姿"], &[]);
+    assert!(rough_match(&prepared, &entry));
+}
+
+#[test]
+fn rough_match_falls_back_to_raw_names_when_normalized_names_are_missing() {
+    let query = SearchQuery {
+        global_keyword: Some("Love Story".into()),
+        track_name: Some("Love".into()),
+        ..Default::default()
+    };
+    let prepared = PreparedQuery::from_search_query(&query);
+    let mut entry = make_entry(&["Love Story"], &["Taylor Swift"], &["Fearless"]);
+    entry.normalized_track_names = Box::default();
+    entry.normalized_artist_names = Box::default();
+    entry.normalized_album_names = Box::default();
+
+    assert!(rough_match(&prepared, &entry));
+}
+
+#[test]
 fn rough_match_track_name_contains() {
     let query = SearchQuery {
         track_name: Some("Love".into()),

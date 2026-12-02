@@ -4,18 +4,28 @@ use crate::{
     utils::string::contains_ignore_ascii_case,
 };
 
+fn normalized_or_raw<'a, T: AsRef<str>>(normalized: &'a [T], raw: &'a [T]) -> &'a [T] {
+    if normalized.iter().any(|name| !name.as_ref().is_empty()) {
+        normalized
+    } else {
+        raw
+    }
+}
+
 pub fn rough_match(prepared: &PreparedQuery, entry: &SongEntry) -> bool {
+    let track_names = normalized_or_raw(&entry.normalized_track_names, &entry.track_names);
+    let artist_names = normalized_or_raw(&entry.normalized_artist_names, &entry.artist_names);
+    let album_names = normalized_or_raw(&entry.normalized_album_names, &entry.album_names);
+
     if let Some(ref q) = prepared.global_keyword {
         // 如果用户的超长 Query 里已经完整包含了数据库的歌名或歌手，
         // 则直接把这首歌送进精确排序里
-        let is_track_wrapped = entry
-            .track_names
+        let is_track_wrapped = track_names
             .iter()
-            .any(|n| contains_ignore_ascii_case(q, n.as_str()));
-        let is_artist_wrapped = entry
-            .artist_names
+            .any(|n| contains_ignore_ascii_case(q, n.as_ref()));
+        let is_artist_wrapped = artist_names
             .iter()
-            .any(|n| contains_ignore_ascii_case(q, n.as_str()));
+            .any(|n| contains_ignore_ascii_case(q, n.as_ref()));
 
         if !is_track_wrapped || !is_artist_wrapped {
             let mut all_tokens_matched = true;
@@ -33,9 +43,9 @@ pub fn rough_match(prepared: &PreparedQuery, entry: &SongEntry) -> bool {
                 };
 
                 // 只要当前 token 命中了任意一个字段，该 token 就算验证通过
-                if entry.track_names.iter().any(|n| check_match(n.as_str()))
-                    || entry.artist_names.iter().any(|n| check_match(n.as_str()))
-                    || entry.album_names.iter().any(|n| check_match(n.as_str()))
+                if track_names.iter().any(|n| check_match(n.as_ref()))
+                    || artist_names.iter().any(|n| check_match(n.as_ref()))
+                    || album_names.iter().any(|n| check_match(n.as_ref()))
                 {
                     token_matched = true;
                 }
@@ -55,28 +65,25 @@ pub fn rough_match(prepared: &PreparedQuery, entry: &SongEntry) -> bool {
 
     // 具体字段的过滤为包含和 AND 关系
     if let Some(ref val) = prepared.track_name
-        && !entry
-            .normalized_track_names
+        && !track_names
             .iter()
-            .any(|n| contains_ignore_ascii_case(n.as_str(), val))
+            .any(|n| contains_ignore_ascii_case(n.as_ref(), val))
     {
         return false;
     }
 
     if let Some(ref val) = prepared.artist_name
-        && !entry
-            .normalized_artist_names
+        && !artist_names
             .iter()
-            .any(|n| contains_ignore_ascii_case(n.as_str(), val))
+            .any(|n| contains_ignore_ascii_case(n.as_ref(), val))
     {
         return false;
     }
 
     if let Some(ref val) = prepared.album_name
-        && !entry
-            .normalized_album_names
+        && !album_names
             .iter()
-            .any(|n| contains_ignore_ascii_case(n.as_str(), val))
+            .any(|n| contains_ignore_ascii_case(n.as_ref(), val))
     {
         return false;
     }

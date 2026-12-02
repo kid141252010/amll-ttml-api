@@ -27,7 +27,10 @@ use crate::{
         LyricId,
         db::entity,
         error::AppError,
-        matcher::convert_tw2s,
+        matcher::{
+            convert_tw2s,
+            normalize_name_for_comparison,
+        },
         models::{
             FtsFilter,
             LyricHit,
@@ -78,9 +81,6 @@ pub async fn fetch_song_entries(conn: &DatabaseConnection) -> Result<Vec<SongEnt
             entity::Column::TrackNames,
             entity::Column::ArtistNames,
             entity::Column::AlbumNames,
-            entity::Column::NormalizedTrackNames,
-            entity::Column::NormalizedArtistNames,
-            entity::Column::NormalizedAlbumNames,
             entity::Column::NcmMusicIds,
             entity::Column::QqMusicIds,
             entity::Column::AppleMusicIds,
@@ -107,9 +107,6 @@ struct MetadataRow {
     track_names: Value,
     artist_names: Value,
     album_names: Value,
-    normalized_track_names: Value,
-    normalized_artist_names: Value,
-    normalized_album_names: Value,
     ncm_music_ids: Value,
     qq_music_ids: Value,
     apple_music_ids: Value,
@@ -122,16 +119,19 @@ struct MetadataRow {
 
 impl From<MetadataRow> for SongEntry {
     fn from(row: MetadataRow) -> Self {
+        let track_names = json_to_compact_box(row.track_names);
+        let artist_names = json_to_compact_box(row.artist_names);
+        let album_names = json_to_compact_box(row.album_names);
         Self {
             id: LyricId::from_u64_masked(row.id.cast_unsigned()),
             filename: CompactString::new(row.filename),
             timestamp: row.timestamp.cast_unsigned(),
-            track_names: json_to_compact_box(row.track_names),
-            artist_names: json_to_compact_box(row.artist_names),
-            album_names: json_to_compact_box(row.album_names),
-            normalized_track_names: json_to_compact_box(row.normalized_track_names),
-            normalized_artist_names: json_to_compact_box(row.normalized_artist_names),
-            normalized_album_names: json_to_compact_box(row.normalized_album_names),
+            normalized_track_names: normalize_names(&track_names),
+            normalized_artist_names: normalize_names(&artist_names),
+            normalized_album_names: normalize_names(&album_names),
+            track_names,
+            artist_names,
+            album_names,
             ncm_music_ids: json_to_compact_box(row.ncm_music_ids),
             qq_music_ids: json_to_compact_box(row.qq_music_ids),
             apple_music_ids: json_to_compact_box(row.apple_music_ids),
@@ -142,6 +142,13 @@ impl From<MetadataRow> for SongEntry {
             source: LyricSource::from(row.source.as_str()),
         }
     }
+}
+
+fn normalize_names(names: &[CompactString]) -> Box<[CompactString]> {
+    names
+        .iter()
+        .map(|name| CompactString::new(normalize_name_for_comparison(name)))
+        .collect()
 }
 
 fn json_to_compact_box(value: Value) -> Box<[CompactString]> {

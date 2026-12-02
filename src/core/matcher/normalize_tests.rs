@@ -59,3 +59,12 @@ fn normalize_multiple_spaces() {
     assert_eq!(normalize_name_for_comparison("A    B"), "a b");
     assert_eq!(normalize_name_for_comparison("  A  B  "), "a b");
 }
+
+#[test]
+fn normalize_ellipsis_forms() {
+    assert_eq!(normalize_name_for_comparison("……"), "…");
+    assert_eq!(normalize_name_for_comparison("..."), "…");
+    assert_eq!(normalize_name_for_comparison("......"), "…");
+    assert_eq!(normalize_name_for_comparison(".."), "..");
+    assert_eq!(normalize_name_for_comparison("feat. 3.14"), "feat. 3.14");
+}

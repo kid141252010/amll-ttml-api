@@ -30,7 +30,43 @@ pub fn normalize_name_for_comparison(name: &str) -> String {
         .replace(['）', '】', ']'], ") ")
         .replace("acoustic version", "acoustic");
 
-    replaced.split_whitespace().collect::<Vec<_>>().join(" ")
+    normalize_ellipsis_runs(&replaced)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn normalize_ellipsis_runs(input: &str) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if ch == '.' {
+            let mut count = 1;
+            while chars.next_if_eq(&'.').is_some() {
+                count += 1;
+            }
+            if count >= 3 {
+                output.push('…');
+            } else {
+                output.extend(std::iter::repeat_n('.', count));
+            }
+        } else if ch == '…' {
+            let mut count = 1;
+            while chars.next_if_eq(&'…').is_some() {
+                count += 1;
+            }
+            if count >= 2 {
+                output.push('…');
+            } else {
+                output.push(ch);
+            }
+        } else {
+            output.push(ch);
+        }
+    }
+
+    output
 }
 
 #[cfg(test)]

@@ -358,6 +358,28 @@ async fn fetch_song_entries_round_trips_metadata() {
 }
 
 #[tokio::test]
+async fn fetch_song_entries_recalculates_normalized_names_from_raw_fields() {
+    let conn = init_db("sqlite::memory:").await.expect("init db");
+    let mut row = seed_row("stale_norm.ttml", "lyric", "bg", "<tt/>");
+    row.track_names = Set(json!(["（……Drunkard Ah Q）"]));
+    row.artist_names = Set(json!(["Yanzi Sun"]));
+    row.album_names = Set(json!(["Album......"]));
+    row.normalized_track_names = Set(json!(["old track value"]));
+    row.normalized_artist_names = Set(json!(["old artist value"]));
+    row.normalized_album_names = Set(json!(["old album value"]));
+    entity::Entity::insert(row)
+        .exec(&conn)
+        .await
+        .expect("seed row");
+
+    let entries = fetch_song_entries(&conn).await.expect("fetch entries");
+    let entry = &entries[0];
+    assert_eq!(entry.normalized_track_names[0].as_str(), "(…drunkard ah q)");
+    assert_eq!(entry.normalized_artist_names[0].as_str(), "yanzi sun");
+    assert_eq!(entry.normalized_album_names[0].as_str(), "album…");
+}
+
+#[tokio::test]
 async fn fetch_song_entries_empty_table() {
     let conn = init_db("sqlite::memory:").await.expect("init db");
     let entries = fetch_song_entries(&conn).await.expect("fetch entries");
