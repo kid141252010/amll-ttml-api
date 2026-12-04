@@ -995,6 +995,64 @@ async fn lrclib_get_by_fields_returns_entry_and_parsed_lyric() {
 }
 
 #[tokio::test]
+async fn lrclib_get_prefers_exact_title_lyrics_over_newer_parenthetical_body() {
+    let exact = make_song(
+        "exact.ttml",
+        100,
+        &["Intro"],
+        &["Adele"],
+        &[],
+        &[],
+        &[],
+        &[],
+    );
+    let expected_id = exact.id;
+    let parenthetical = make_song(
+        "parenthetical.ttml",
+        200,
+        &["(Intro) First Light"],
+        &["Adele"],
+        &[],
+        &[],
+        &[],
+        &[],
+    );
+    let mut store = store_with(vec![parenthetical, exact]);
+    store.ttml_map.insert(
+        "exact.ttml".into(),
+        sample_ttml().replace("Hello World Lyric", "Original Intro Lyric"),
+    );
+    store.ttml_map.insert(
+        "parenthetical.ttml".into(),
+        sample_ttml().replace("Hello World Lyric", "First Light Lyric"),
+    );
+
+    for query in [
+        SearchQuery {
+            track_name: Some("Intro".into()),
+            artist_name: Some("Adele".into()),
+            ..Default::default()
+        },
+        SearchQuery {
+            global_keyword: Some("Intro Adele".into()),
+            ..Default::default()
+        },
+    ] {
+        let (entry, formatted) = lrclib_get_by_fields(&store, &query).await.unwrap();
+        assert_eq!(entry.id, expected_id);
+        assert_eq!(entry.track_names[0].as_str(), "Intro");
+        assert_eq!(
+            formatted.plain_lyrics.as_deref(),
+            Some("Original Intro Lyric")
+        );
+        assert_eq!(
+            formatted.synced_lyrics.as_deref(),
+            Some("[00:01.00] Original Intro Lyric")
+        );
+    }
+}
+
+#[tokio::test]
 async fn lrclib_get_by_id_returns_entry_and_parsed_lyric() {
     let (store, _, id2) = create_test_store();
     let (entry, formatted) = lrclib_get_by_id(&store, id2).await.unwrap();

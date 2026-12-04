@@ -68,22 +68,58 @@ fn compare_leading_body(body: &str, other: &str) -> NameMatchType {
     result
 }
 
-pub fn compare_name(name1_opt: Option<&str>, name2_opt: Option<&str>) -> NameMatchType {
-    let (Some(name1), Some(name2)) = (name1_opt, name2_opt) else {
-        return NameMatchType::NoMatch;
+/// 同时保留最终档位和未使用前导括号体派生时的档位，供聚合评分判断匹配来源。
+#[derive(Clone, Copy)]
+pub(super) struct NameMatchDetails {
+    pub(super) match_type: NameMatchType,
+    pub(super) full_title_match: NameMatchType,
+}
+
+impl NameMatchDetails {
+    pub(super) const NO_MATCH: Self = Self {
+        match_type: NameMatchType::NoMatch,
+        full_title_match: NameMatchType::NoMatch,
     };
 
-    let mut result = compare_name_core(name1, name2);
+    pub(super) const fn merge(self, other: Self) -> Self {
+        Self {
+            match_type: max_name_match(self.match_type, other.match_type),
+            full_title_match: max_name_match(self.full_title_match, other.full_title_match),
+        }
+    }
+}
+
+pub fn compare_name(name1_opt: Option<&str>, name2_opt: Option<&str>) -> NameMatchType {
+    compare_name_detailed(name1_opt, name2_opt).match_type
+}
+
+pub(super) fn compare_name_detailed(
+    name1_opt: Option<&str>,
+    name2_opt: Option<&str>,
+) -> NameMatchDetails {
+    let (Some(name1), Some(name2)) = (name1_opt, name2_opt) else {
+        return NameMatchDetails::NO_MATCH;
+    };
+
+    let full_title_result = compare_name_core(name1, name2);
+    let mut leading_result = NameMatchType::NoMatch;
     if let Some(body1) = leading_parenthetical_body(name1) {
-        result = max_name_match(result, compare_leading_body(body1, name2));
+        leading_result = max_name_match(leading_result, compare_leading_body(body1, name2));
         if let Some(body2) = leading_parenthetical_body(name2) {
-            result = max_name_match(result, compare_name_core(body1, body2));
+            leading_result = max_name_match(leading_result, compare_name_core(body1, body2));
         }
     }
     if let Some(body2) = leading_parenthetical_body(name2) {
-        result = max_name_match(result, compare_leading_body(body2, name1));
+        leading_result = max_name_match(leading_result, compare_leading_body(body2, name1));
     }
-    result
+    // 括号体派生匹配不能与完整标题精确命中同分，三条派生路径统一封顶。
+    if leading_result == NameMatchType::Perfect {
+        leading_result = NameMatchType::VeryHigh;
+    }
+    NameMatchDetails {
+        match_type: max_name_match(full_title_result, leading_result),
+        full_title_match: full_title_result,
+    }
 }
 
 fn compare_name_core(name1: &str, name2: &str) -> NameMatchType {

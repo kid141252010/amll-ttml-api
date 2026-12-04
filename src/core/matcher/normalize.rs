@@ -27,13 +27,13 @@ pub fn normalize_name_for_comparison(name: &str) -> String {
         .replace('’', "'")
         .replace('，', ",")
         .replace(['（', '【', '['], " (")
-        .replace(['）', '】', ']'], ") ")
-        .replace("acoustic version", "acoustic");
+        .replace(['）', '】', ']'], ") ");
 
     normalize_ellipsis_runs(&replaced)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+        .replace("acoustic version", "acoustic")
 }
 
 fn normalize_ellipsis_runs(input: &str) -> String {

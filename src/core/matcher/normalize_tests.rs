@@ -61,6 +61,33 @@ fn normalize_multiple_spaces() {
 }
 
 #[test]
+fn normalize_acoustic_version_after_collapsing_whitespace() {
+    let expected = normalize_name_for_comparison("Love Story (Acoustic Version)");
+    assert_eq!(expected, "love story (acoustic)");
+    for title in [
+        "Love Story (Acoustic  Version)",
+        "Love Story (Acoustic\tVersion)",
+        "Love Story (Acoustic\nVersion)",
+        "Love Story (Acoustic\u{3000}Version)",
+    ] {
+        assert_eq!(normalize_name_for_comparison(title), expected);
+    }
+}
+
+#[test]
+fn normalize_acoustic_version_preserves_brackets_and_ellipses() {
+    for title in [
+        "Love Story（Acoustic  Version）……",
+        "Love Story【Acoustic Version】...",
+    ] {
+        assert_eq!(
+            normalize_name_for_comparison(title),
+            "love story (acoustic) …"
+        );
+    }
+}
+
+#[test]
 fn normalize_ellipsis_forms() {
     assert_eq!(normalize_name_for_comparison("……"), "…");
     assert_eq!(normalize_name_for_comparison("..."), "…");

@@ -1242,3 +1242,119 @@ fn best_match_by_fields_returns_none_without_hits() {
     )]);
     assert!(db.best_match_by_fields(&hello_adele_query()).is_none());
 }
+
+fn intro_parenthetical_db() -> LyricIndexDB {
+    LyricIndexDB::from_entries(vec![
+        make_song(
+            "parenthetical.ttml",
+            200,
+            &["(Intro) First Light"],
+            &["Adele"],
+            &[],
+            &[],
+            &[],
+            &[],
+        ),
+        make_song(
+            "exact.ttml",
+            100,
+            &["Intro"],
+            &["Adele"],
+            &[],
+            &[],
+            &[],
+            &[],
+        ),
+    ])
+}
+
+#[test]
+fn field_search_prefers_exact_title_over_newer_parenthetical_body() {
+    let db = intro_parenthetical_db();
+    let query = SearchQuery {
+        track_name: Some("Intro".into()),
+        artist_name: Some("Adele".into()),
+        ..Default::default()
+    };
+    let hits = db.search_by_fields(&query);
+
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].entry.filename.as_str(), "exact.ttml");
+    assert_eq!(hits[0].score, MatchType::Perfect);
+    assert_eq!(hits[1].entry.filename.as_str(), "parenthetical.ttml");
+    assert_eq!(hits[1].score, MatchType::VeryHigh);
+
+    let best = db.best_match_by_fields(&query).unwrap();
+    assert_eq!(best.entry.id, hits[0].entry.id);
+    assert_eq!(best.score, MatchType::Perfect);
+}
+
+#[test]
+fn global_search_with_artist_prefers_exact_title_over_newer_parenthetical_body() {
+    let db = intro_parenthetical_db();
+    // 同时保留纯歌名对照；HTTP q=Intro+Adele 解码为 "Intro Adele"。
+    for keyword in ["Intro", "Intro Adele"] {
+        let query = SearchQuery {
+            global_keyword: Some(keyword.into()),
+            ..Default::default()
+        };
+        let hits = db.search_by_fields(&query);
+
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].entry.filename.as_str(), "exact.ttml");
+        assert_eq!(hits[0].score, MatchType::Perfect);
+        assert_eq!(hits[1].entry.filename.as_str(), "parenthetical.ttml");
+        assert_eq!(hits[1].score, MatchType::VeryHigh);
+        assert_eq!(
+            db.best_match_by_fields(&query).unwrap().entry.id,
+            hits[0].entry.id
+        );
+    }
+}
+
+#[test]
+fn search_keeps_parenthetical_chinese_title_above_lyric_threshold() {
+    let title = "（……醉鬼阿Q）（feat. 孙燕姿）";
+    let entry = make_song(
+        "drunkard.ttml",
+        100,
+        &[title],
+        &["孙燕姿"],
+        &[],
+        &[],
+        &[],
+        &[],
+    );
+    let expected_id = entry.id;
+    let db = LyricIndexDB::from_entries(vec![entry]);
+
+    for query in [
+        SearchQuery {
+            global_keyword: Some("醉鬼阿Q".into()),
+            ..Default::default()
+        },
+        SearchQuery {
+            global_keyword: Some("醉鬼阿Q 孙燕姿".into()),
+            ..Default::default()
+        },
+        SearchQuery {
+            global_keyword: Some(title.into()),
+            ..Default::default()
+        },
+        SearchQuery {
+            track_name: Some("醉鬼阿Q".into()),
+            artist_name: Some("孙燕姿".into()),
+            ..Default::default()
+        },
+        SearchQuery {
+            track_name: Some(title.into()),
+            artist_name: Some("孙燕姿".into()),
+            ..Default::default()
+        },
+    ] {
+        let hits = db.search_by_fields(&query);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].entry.id, expected_id);
+        assert!(hits[0].score >= MatchType::Medium);
+    }
+}
