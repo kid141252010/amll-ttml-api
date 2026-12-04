@@ -4,7 +4,11 @@ use crate::core::{
         rough_match,
         test_support::make_entry,
     },
-    models::SearchQuery,
+    models::{
+        LyricIndexDB,
+        SearchQuery,
+    },
+    test_utils::make_song,
 };
 
 #[test]
@@ -42,6 +46,57 @@ fn score_no_match() {
     let entry = make_entry(&["ME!"], &["Taylor Swift"], &["Lover"]);
     let score = score_entry(&prepared, &entry);
     assert_eq!(score, MatchType::NoMatch);
+}
+
+#[test]
+fn global_search_ranks_exact_title_above_leading_parenthetical_body() {
+    let db = LyricIndexDB::from_entries(vec![
+        make_song(
+            "parenthetical.ttml",
+            200,
+            &["(Intro) First Light"],
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+        ),
+        make_song("exact.ttml", 100, &["Intro"], &[], &[], &[], &[], &[]),
+    ]);
+    let query = SearchQuery {
+        global_keyword: Some("Intro".into()),
+        ..Default::default()
+    };
+    let hits = db.search_by_fields(&query);
+
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].entry.track_names[0], "Intro");
+    assert_eq!(hits[0].score, MatchType::Perfect);
+    assert!(hits[0].score > hits[1].score);
+    assert_ne!(hits[1].score, MatchType::NoMatch);
+}
+
+#[test]
+fn search_matches_acoustic_version_with_extra_whitespace() {
+    let entry = make_entry(
+        &["Love Story (Acoustic  Version)"],
+        &["Taylor Swift"],
+        &["Fearless"],
+    );
+    for query in [
+        SearchQuery {
+            global_keyword: Some("Love Story (Acoustic Version)".into()),
+            ..Default::default()
+        },
+        SearchQuery {
+            track_name: Some("Love Story (Acoustic Version)".into()),
+            ..Default::default()
+        },
+    ] {
+        let prepared = PreparedQuery::from_search_query(&query);
+        assert!(rough_match(&prepared, &entry));
+        assert_eq!(score_entry(&prepared, &entry), MatchType::Perfect);
+    }
 }
 
 #[test]

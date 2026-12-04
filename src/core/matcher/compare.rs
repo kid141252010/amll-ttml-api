@@ -73,17 +73,22 @@ pub fn compare_name(name1_opt: Option<&str>, name2_opt: Option<&str>) -> NameMat
         return NameMatchType::NoMatch;
     };
 
-    let mut result = compare_name_core(name1, name2);
+    let full_title_result = compare_name_core(name1, name2);
+    let mut leading_result = NameMatchType::NoMatch;
     if let Some(body1) = leading_parenthetical_body(name1) {
-        result = max_name_match(result, compare_leading_body(body1, name2));
+        leading_result = max_name_match(leading_result, compare_leading_body(body1, name2));
         if let Some(body2) = leading_parenthetical_body(name2) {
-            result = max_name_match(result, compare_name_core(body1, body2));
+            leading_result = max_name_match(leading_result, compare_name_core(body1, body2));
         }
     }
     if let Some(body2) = leading_parenthetical_body(name2) {
-        result = max_name_match(result, compare_leading_body(body2, name1));
+        leading_result = max_name_match(leading_result, compare_leading_body(body2, name1));
     }
-    result
+    // 括号体派生匹配不能与完整标题精确命中同分，三条派生路径统一封顶。
+    if leading_result == NameMatchType::Perfect {
+        leading_result = NameMatchType::VeryHigh;
+    }
+    max_name_match(full_title_result, leading_result)
 }
 
 fn compare_name_core(name1: &str, name2: &str) -> NameMatchType {

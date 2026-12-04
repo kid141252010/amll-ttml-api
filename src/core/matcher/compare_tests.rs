@@ -9,6 +9,33 @@ fn compare_name_perfect_match() {
 }
 
 #[test]
+fn compare_name_caps_leading_parenthetical_body_matches_below_perfect() {
+    for (left, right) in [
+        ("(intro) first light", "intro"),
+        ("intro", "(intro) first light"),
+        ("(intro) first light", "(intro) last light"),
+        ("(intro) last light", "(intro) first light"),
+    ] {
+        let score = compare_name(Some(left), Some(right));
+        assert_ne!(score, NameMatchType::NoMatch);
+        assert!(
+            (score as u8) < NameMatchType::Perfect as u8,
+            "derived match for {left:?} and {right:?} must stay below Perfect"
+        );
+    }
+}
+
+#[test]
+fn compare_name_preserves_perfect_for_exact_full_titles() {
+    for title in ["intro", "(intro) first light"] {
+        assert_eq!(
+            compare_name(Some(title), Some(title)),
+            NameMatchType::Perfect
+        );
+    }
+}
+
+#[test]
 fn compare_name_dash_paren_equivalence() {
     // "Song - Remix" vs "Song (Remix)"
     assert_eq!(
