@@ -4,8 +4,10 @@ use compact_str::CompactString;
 
 use super::{
     compare::{
+        NameMatchDetails,
         compare_artists,
         compare_name,
+        compare_name_detailed,
     },
     query::PreparedQuery,
     types::{
@@ -42,6 +44,33 @@ fn classify(normalized_score: f64) -> MatchType {
     MatchType::NoMatch
 }
 
+fn classify_with_title(
+    normalized_score: f64,
+    title_query: Option<&str>,
+    title_match: NameMatchDetails,
+) -> MatchType {
+    let result = classify(normalized_score);
+    // 先按原公式归档；仅依赖前导括号体、且没有完整标题精确命中时封顶。
+    if title_query.is_some_and(|title| !title.trim().is_empty())
+        && title_match.full_title_match != NameMatchType::Perfect
+        && title_match.match_type as u8 > title_match.full_title_match as u8
+    {
+        result.min(MatchType::VeryHigh)
+    } else {
+        result
+    }
+}
+
+fn compare_titles(title_query: Option<&str>, entry: &SongEntry) -> NameMatchDetails {
+    entry
+        .normalized_track_names
+        .iter()
+        // 分别保留两类比较的最优结果，避免别名顺序丢失完整标题的证据。
+        .fold(NameMatchDetails::NO_MATCH, |best, name| {
+            best.merge(compare_name_detailed(title_query, Some(name.as_str())))
+        })
+}
+
 pub fn score_entry(query: &PreparedQuery, entry: &SongEntry) -> MatchType {
     if query.track_name.is_none()
         && query.artist_name.is_none()
@@ -61,12 +90,7 @@ pub fn score_entry(query: &PreparedQuery, entry: &SongEntry) -> MatchType {
         .or(query.global_keyword.as_deref());
     let q_album = query.album_name.as_deref();
 
-    let title_match = entry
-        .normalized_track_names
-        .iter()
-        .map(|name| compare_name(q_title, Some(name.as_str())))
-        .max_by_key(|m| *m as u8)
-        .unwrap_or(NameMatchType::NoMatch);
+    let title_match = compare_titles(q_title, entry);
 
     let artist_strs: Vec<&str> = entry
         .normalized_artist_names
@@ -85,7 +109,7 @@ pub fn score_entry(query: &PreparedQuery, entry: &SongEntry) -> MatchType {
         .unwrap_or(NameMatchType::NoMatch);
 
     let mut total_score = 0.0;
-    total_score = f64::from(title_match as u8).mul_add(TITLE_WEIGHT, total_score);
+    total_score = f64::from(title_match.match_type as u8).mul_add(TITLE_WEIGHT, total_score);
     total_score = f64::from(artist_match as u8).mul_add(ARTIST_WEIGHT, total_score);
     total_score = f64::from(album_match as u8).mul_add(ALBUM_WEIGHT, total_score);
 
@@ -106,7 +130,7 @@ pub fn score_entry(query: &PreparedQuery, entry: &SongEntry) -> MatchType {
         total_score
     };
 
-    classify(normalized_score)
+    classify_with_title(normalized_score, q_title, title_match)
 }
 
 /// 纯全局关键词搜索
@@ -142,14 +166,8 @@ fn score_global_keyword(q_norm: &str, entry: &SongEntry) -> MatchType {
     }
 
     // 最后计分
-    let title_score = f64::from(
-        entry
-            .normalized_track_names
-            .iter()
-            .map(|name| compare_name(Some(&remainder), Some(name.as_str())))
-            .max_by_key(|m| *m as u8)
-            .unwrap_or(NameMatchType::NoMatch) as u8,
-    );
+    let title_match = compare_titles(Some(remainder.as_ref()), entry);
+    let title_score = f64::from(title_match.match_type as u8);
 
     let artist_score = if artist_found {
         f64::from(ArtistMatchType::Perfect as u8)
@@ -201,7 +219,7 @@ fn score_global_keyword(q_norm: &str, entry: &SongEntry) -> MatchType {
     // 等比例数学放大
     let normalized_score = total_score * (FULL_SCORE_BASE / possible_score);
 
-    classify(normalized_score)
+    classify_with_title(normalized_score, Some(remainder.as_ref()), title_match)
 }
 
 #[cfg(test)]

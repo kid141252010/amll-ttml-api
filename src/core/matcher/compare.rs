@@ -68,9 +68,37 @@ fn compare_leading_body(body: &str, other: &str) -> NameMatchType {
     result
 }
 
+/// 同时保留最终档位和未使用前导括号体派生时的档位，供聚合评分判断匹配来源。
+#[derive(Clone, Copy)]
+pub(super) struct NameMatchDetails {
+    pub(super) match_type: NameMatchType,
+    pub(super) full_title_match: NameMatchType,
+}
+
+impl NameMatchDetails {
+    pub(super) const NO_MATCH: Self = Self {
+        match_type: NameMatchType::NoMatch,
+        full_title_match: NameMatchType::NoMatch,
+    };
+
+    pub(super) const fn merge(self, other: Self) -> Self {
+        Self {
+            match_type: max_name_match(self.match_type, other.match_type),
+            full_title_match: max_name_match(self.full_title_match, other.full_title_match),
+        }
+    }
+}
+
 pub fn compare_name(name1_opt: Option<&str>, name2_opt: Option<&str>) -> NameMatchType {
+    compare_name_detailed(name1_opt, name2_opt).match_type
+}
+
+pub(super) fn compare_name_detailed(
+    name1_opt: Option<&str>,
+    name2_opt: Option<&str>,
+) -> NameMatchDetails {
     let (Some(name1), Some(name2)) = (name1_opt, name2_opt) else {
-        return NameMatchType::NoMatch;
+        return NameMatchDetails::NO_MATCH;
     };
 
     let full_title_result = compare_name_core(name1, name2);
@@ -88,7 +116,10 @@ pub fn compare_name(name1_opt: Option<&str>, name2_opt: Option<&str>) -> NameMat
     if leading_result == NameMatchType::Perfect {
         leading_result = NameMatchType::VeryHigh;
     }
-    max_name_match(full_title_result, leading_result)
+    NameMatchDetails {
+        match_type: max_name_match(full_title_result, leading_result),
+        full_title_match: full_title_result,
+    }
 }
 
 fn compare_name_core(name1: &str, name2: &str) -> NameMatchType {
